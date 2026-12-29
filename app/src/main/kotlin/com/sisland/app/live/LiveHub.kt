@@ -1,6 +1,7 @@
 package com.sisland.app.live
 
 import android.app.Notification
+import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.os.SystemClock
@@ -28,7 +29,6 @@ class LiveHub(
     private val pending = mutableMapOf<String,Map<Control,PendingIntent>>()
     private val packages = mutableMapOf<String,String>()
     private var bootstrapping = true
-    private var lastBanner = 0L
     private var nextId = 0L
     private var lastAction: Pair<String,Control>? = null
     private var lastActionTime = 0L
@@ -200,13 +200,17 @@ class LiveHub(
         }
         if (!bootstrapping && options.banners && id !in packages && !sbn.isOngoing &&
             n.category !in setOf(Notification.CATEGORY_SERVICE,Notification.CATEGORY_TRANSPORT,Notification.CATEGORY_SYSTEM) &&
-            now - lastBanner > 1800 && System.currentTimeMillis() - sbn.postTime < 5000 &&
+            System.currentTimeMillis() - sbn.postTime < 5000 &&
             n.visibility != Notification.VISIBILITY_SECRET) {
-            lastBanner = now
-            val description = Privacy.banner(pkg,options.hideText,n.visibility == Notification.VISIBILITY_PUBLIC) {
-                e.getCharSequence(Notification.EXTRA_TITLE)?.take(48)?.toString().orEmpty()
+            val (title,body) = Privacy.publicNotice(options.hideText,n.visibility == Notification.VISIBILITY_PUBLIC) {
+                fun text(field: String) = e.getCharSequence(field)?.take(512)?.toString().orEmpty()
+                text(Notification.EXTRA_TITLE) to text(Notification.EXTRA_BIG_TEXT).ifBlank { text(Notification.EXTRA_TEXT) }
             }
-            mini(Pulse(Mini.NOTICE,description))
+            val app = runCatching { source.packageManager.run {
+                getApplicationLabel(getApplicationInfo(pkg,0)).toString().take(32)
+            } }.getOrDefault("새 알림")
+            mini(Pulse(Mini.NOTICE,title.takeUnless { it==app || it=="진행 중" }.orEmpty(),
+                notice=Notice(sbn.key,pkg,app,title,body)))
         }
         return null
     }
@@ -230,8 +234,12 @@ class LiveHub(
         val valid = actions.filterKeys { CallActions.allowed(incoming,it) }
         pending[id] = valid
         val now = SystemClock.elapsedRealtime()
-        val time = if (!incoming && chrono) LiveClock.reading(false, false, System.currentTimeMillis(),
-            now, n.`when`, null, sbn.postTime) else null
+        val time = if (incoming) null else {
+            val previous = queue.ordered.firstOrNull { it.key == id && it.face == Face.CALL }?.clock
+            val wall = System.currentTimeMillis()
+            val actual = if (chrono) LiveClock.reading(false,false,wall,now,n.`when`,null,sbn.postTime) else null
+            actual ?: previous ?: LiveClock.reading(false,false,wall,now,null,0,sbn.postTime)
+        }
         return LiveItem(id,Kind.CALL,now,face = if (incoming) Face.INCOMING else Face.CALL,
             clock = time,controls = valid.keys.toSet())
     }
@@ -268,6 +276,23 @@ class LiveHub(
         } else null
         return LiveItem(id,Kind.TIMER,now,face = face,clock = time,durationSec = duration)
     }
+
+    // Resolve only on a user tap. Do not keep intents or extras beyond the original notification.
+    fun openNotice(notice: Notice): Boolean = runCatching {
+        if (life.closed || preferences().blocked(notice.pkg)) return false
+        val n = source.getActiveNotifications(arrayOf(notice.key))?.singleOrNull()
+            ?.takeIf { it.packageName == notice.pkg }?.notification ?: return false
+        if (n.visibility == Notification.VISIBILITY_SECRET) return false
+        val action = n.contentIntent?.takeIf { it.creatorPackage == notice.pkg }
+        if (action != null) {
+            if (Build.VERSION.SDK_INT >= 34 && action.isActivity) {
+                val options = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                action.send(source,0,null,null,null,null,options.toBundle())
+            } else action.send()
+        } else source.startActivity(source.packageManager.getLaunchIntentForPackage(notice.pkg) ?: return false)
+        true
+    }.getOrDefault(false)
 
     fun hide(key: String) {
         if (life.closed) return

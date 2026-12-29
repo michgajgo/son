@@ -77,17 +77,19 @@ internal fun Wave(playing: Boolean,spectrum: Boolean,small: Boolean = false) {
     LaunchedEffect(active,fallback) {
         if (active && fallback) while (isActive) {
             phase.snapTo(0f)
-            phase.animateTo(2*PI.toFloat(),tween(1500,easing=LinearEasing))
+            phase.animateTo(2*PI.toFloat(),tween(4200,easing=LinearEasing))
         }
     }
+    val levels = bins
+    val moving = active && (levels == null || levels.any { it > 0f })
+    val smoothed = List(6) { i -> animateFloatAsState(levels?.get(i) ?: 0f,spring(.89f,490f),label="주파수 $i") }
     Canvas(Modifier.size(if (small) 17.dp else 25.dp,if (small) 9.dp else 20.dp).graphicsLayer()) {
-        val levels = bins
-        val moving = active && (levels == null || levels.any { it > 0f })
         val n = if (moving) 6 else 4
         for (i in 0 until n) {
             val x = size.width*(i+.5f)/n
-            val amplitude = if (!moving) .09f else .13f+.72f*(levels?.get(i)
-                ?: abs(sin(phase.value*(1+i%3)+1.4f*i)))
+            val p = phase.value
+            val rhythm = .48f+.25f*sin(8*p-i*.83f)+.16f*sin((11+i%3)*p+i)+.1f*cos(3*p+i)
+            val amplitude = if (!moving) .09f else .13f+.78f*(if (levels==null) rhythm else smoothed[i].value)
             val h = size.height*amplitude*.46f
             drawLine(lilac,Offset(x,center.y-h),Offset(x,center.y+h),
                 min(size.width/n*.58f,2.3.dp.toPx()),StrokeCap.Round)

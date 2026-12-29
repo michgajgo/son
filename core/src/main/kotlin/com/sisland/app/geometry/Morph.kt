@@ -18,9 +18,9 @@ data class Frame(val main: Pill, val bubble: Box? = null, val opposite: Box? = n
 }
 
 data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
-    fun at(from: Frame, value: Float): Frame {
-        if (value == 1f) return target
-        val body = layout.between(from.main,value)
+    fun at(from: Frame, value: Float, vertical: Float = value): Frame {
+        if (value == 1f && vertical == 1f) return target
+        val body = layout.between(from.main,value,vertical)
         val f = value.coerceIn(0f,1f)
         fun dock(main: Box, bubble: Box): Box {
             val inset = min(main.width,main.height)/2
@@ -30,10 +30,14 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
         }
         fun blend(old: Box?, next: Box?): Box? {
             if (old == null && next == null) return null
-            val phase = if (old == null) IslandMotion.detach(f) else f
+            val phase = when {
+                old == null -> IslandMotion.detach(f)
+                next == null -> 1f-IslandMotion.detach(1f-f)
+                else -> f
+            }
             fun mix(x: Int,y: Int) = (x + (y-x)*phase).roundToInt()
-            val a = old ?: dock(from.main.box,requireNotNull(next))
-            val b = next ?: dock(target.main.box,a)
+            val a = old ?: dock(body.box,requireNotNull(next))
+            val b = next ?: dock(body.box,a)
             return Box(mix(a.left,b.left),mix(a.top,b.top),mix(a.right,b.right),mix(a.bottom,b.bottom))
                 .takeIf { it.inside(layout.screen) }
         }
@@ -48,28 +52,24 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
             val c = calibration.safe()
             val h = requireNotNull(m.hole)
             val raw = LiveLayout.make(base,m,if (mini) 1 else count.coerceAtMost(1),!mini,c,opts.preset.scale,split=count>1 && !mini,eventWidth=event?.widthPoints)
-            val top = s.px(c.top).coerceIn(0,s.height-1)
+            val top = s.px(c.top).coerceIn(raw.minTop,h.top)
             val header = max(s.px(32)-top,h.bottom-top+s.px(4)).coerceAtLeast(0)
             if (event == Mini.UNLOCK_CHECK) {
                 val size = s.points(126f).coerceIn(1,min(s.width,s.height))
-                val x = (h.centerX-size/2f).roundToInt().coerceIn(0,s.width-size)
-                val y = s.points(4f).coerceIn(0,s.height-size)
-                val tile = Pill(Box(x,y,x+size,y+size),min(size/2f,s.points(35f).toFloat()))
+                val tile = PillBoundsCalculator.fit(s,h,raw.minTop,size,size,h.centerX,s.points(4f),s.points(35f).toFloat())
                 return Morph(raw.copy(target=tile),Frame(tile),header.coerceAtMost(size))
             }
             if ((expanded && style!=CardStyle.FULL) || event==Mini.SAVED) {
                 val left = s.points(10f).coerceIn(0,(s.width-1)/2)
-                val y = s.points(4f).coerceIn(0,s.height-1)
+                val y = s.points(4f).coerceIn(raw.minTop,h.top)
                 val height = s.points(84f).coerceIn(1,s.height-y)
-                val box = Box(left,y,s.width-left,y+height)
-                val body = Pill(box,min(box.width,box.height)/2f)
+                val body = PillBoundsCalculator.fit(s,h,raw.minTop,s.width-2*left,height,s.width/2f,y,height/2f)
                 return Morph(raw.copy(target=body),Frame(body),header.coerceAtMost(height))
             }
             if (expanded) {
                 val left = s.px(c.margin).coerceIn(0,(s.width-1)/2)
                 val height = s.px(c.cardHeight).coerceIn(1,s.height-top)
-                val b = Box(left,top,s.width-left,top+height)
-                val body = Pill(b,min(s.px(c.corner).toFloat(),min(b.height,b.width)/2f))
+                val body = PillBoundsCalculator.fit(s,h,raw.minTop,s.width-2*left,height,s.width/2f,top,s.px(c.corner).toFloat())
                 return Morph(raw.copy(target=body),Frame(body),header.coerceAtMost(height))
             }
             if (mini || count < 2) return Morph(raw,Frame(raw.target),header)

@@ -58,7 +58,9 @@ internal fun DrawScope.drawIsland(frame: Frame,window: Bounds,cache: android.gra
     cache.outline(frame,window)
     val shape = cache.asComposePath()
     drawPath(shape,Color.Black)
-    drawPath(shape,Color.White.copy(alpha=.075f),style=Stroke(1f))
+    val top = (frame.main.box.top-window.top).toFloat()
+    drawPath(shape,Brush.verticalGradient(listOf(Color.White.copy(.09f),Color.Transparent),
+        top,top+frame.main.box.height*.60f),style=Stroke(1f))
     fun bridge(bubble: Bounds?) {
         if (bubble == null) return
         val m = frame.main.box
@@ -68,11 +70,12 @@ internal fun DrawScope.drawIsland(frame: Frame,window: Bounds,cache: android.gra
         val cx = bubble.centerX-window.left
         val cy = bubble.centerY-window.top
         val gap = (cx-edge)*dir-radius
-        val stretch = (1f-gap/5.8.dp.toPx()).coerceIn(0f,1f)
-        if (stretch == 0f || abs(bubble.centerY-m.centerY)>radius) return
+        val snap = m.height*.15f
+        if (gap >= snap || abs(bubble.centerY-m.centerY)>radius || (cx-edge)*dir < 0) return
+        val stretch = sqrt((1f-gap/snap).coerceIn(.06f,1f))
         val x = edge-dir*min(radius*.78f,frame.main.radius)
         val end = cx-dir*radius*.35f
-        val h = radius*.76f*stretch
+        val h = radius*.86f*stretch
         val near = (x*2+end)/3
         val far = (x+end*2)/3
         drawPath(Path().apply {
@@ -90,25 +93,34 @@ internal fun DrawScope.drawIsland(frame: Frame,window: Bounds,cache: android.gra
 @Composable
 internal fun Stagger(wait: Long,content: @Composable RowScope.() -> Unit) {
     val phase = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { delay(wait+24); phase.animateTo(1f,spring(.82f,235f)) }
+    LaunchedEffect(Unit) { delay(wait+24); phase.animateTo(1f,spring(.66f,385f)) }
     Row(Modifier.graphicsLayer {
         alpha = phase.value.coerceIn(0f,1f)
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             val blur = (1f-alpha)*3.2.dp.toPx()
             renderEffect = if (blur > .6f) BlurEffect(blur,blur) else null
         }
-        scaleX = .85f+phase.value*.15f
+        scaleX = .72f+phase.value*.28f
         scaleY = scaleX
     },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp),content=content)
 }
 
 @Composable
-internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, actions: Interactions, opacity: () -> Float) {
+internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, actions: Interactions,
+                          squish: (Float,Float) -> Unit, opacity: () -> Float) {
     val view = LocalView.current
     val current by rememberUpdatedState(scene)
     val origin by rememberUpdatedState(window)
     var pressed by remember { mutableStateOf<String?>(null) }
     var drag by remember { mutableFloatStateOf(0f) }
+    val pressScale by animateFloatAsState(if (pressed!=null) .95f else 1f,spring(.68f,540f),label="알약 압력")
+    val stretch by animateFloatAsState(drag,spring(.73f,520f),label="알약 당김")
+    val scaleNow = pressScale
+    val pullNow = stretch
+    SideEffect { squish(scaleNow,pullNow) }
+    val fade by animateFloatAsState(if (scene.pulseClosing) 0f else 1f,tween(100),label="알림 닫기")
+    val drop = remember(scene.pulse) { Animatable(if (scene.pulse!=null && !scene.pulseExpanded) 0f else 1f) }
+    LaunchedEffect(drop) { drop.animateTo(1f,spring(.66f,390f)) }
     val ids = scene.items.map { it.key }
     var dismiss by remember(ids,scene.expanded?.key) { mutableStateOf<Pair<String,Float>?>(null) }
     val exit = remember(ids,scene.expanded?.key) { Animatable(0f) }
@@ -119,15 +131,21 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
         dismiss = null
         exit.snapTo(0f)
     }
-    val gesture = if (!scene.touch) Modifier else Modifier.pointerInput(scene.sensitivity,scene.expanded?.key,scene.items.map { it.key }) {
+    val gesture = if (!scene.touch) Modifier else Modifier.pointerInput(scene.sensitivity,scene.expanded?.key,ids,scene.pulse,scene.pulseExpanded) {
+        val pulse = scene.pulse
         try {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed=false)
                 val active = current
                 val index = frame().indexAt(origin.left+down.position.x,active.items.size)
-                val item = active.expanded ?: active.items.getOrNull(index) ?: return@awaitEachGesture
+                val item = active.expanded ?: active.items.getOrNull(index)
+                if (item==null && pulse==null) return@awaitEachGesture
                 if (down.isConsumed || dismiss != null) return@awaitEachGesture
-                pressed = item.key
+                val id = item?.key ?: "pulse"
+                if (pulse!=null) actions.event(pulse,PulseAction.DOWN)
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                pressed = id
+                try {
                 var moved = Offset.Zero
                 var ignored = false
                 var released = false
@@ -144,10 +162,10 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                     }
                     true
                 } == null
-                if (!ignored && stationary && active.expanded==null) {
+                if (!ignored && stationary && !active.card && (pulse==null || pulse.notice!=null)) {
                     pressed = null
-                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    actions.expand(item.key)
+                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    if (pulse!=null) actions.event(pulse,PulseAction.EXPAND) else actions.expand(id)
                     return@awaitEachGesture
                 }
                 // A slow drag must never be reclassified as a long press.
@@ -164,15 +182,23 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                 drag = 0f
                 when {
                     ignored -> Unit
-                    moved.y < -threshold && abs(moved.y)>abs(moved.x) && active.expanded!=null -> {
+                    pulse!=null && (abs(moved.x)>threshold || moved.y < -threshold*.50f) -> {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                        actions.event(pulse,PulseAction.DISMISS)
+                    }
+                    pulse!=null -> if (!dragging && moved.getDistance()<=slop) actions.event(pulse,PulseAction.OPEN)
+                    moved.y < -threshold*.50f && abs(moved.y)>abs(moved.x) && active.expanded!=null -> {
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         actions.expand(null)
                     }
                     abs(moved.x)>threshold && abs(moved.x)>abs(moved.y) -> {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        dismiss = item.key to sign(moved.x)
+                        dismiss = id to sign(moved.x)
                     }
-                    !dragging && moved.getDistance()<=slop && active.expanded==null -> actions.perform(item.key,Control.OPEN,0)
+                    !dragging && moved.getDistance()<=slop && active.expanded==null -> actions.perform(id,Control.OPEN,0)
+                }
+                } finally {
+                    if (pulse!=null) actions.event(pulse,PulseAction.UP)
                 }
             }
         } finally { pressed=null; drag=0f }
@@ -181,13 +207,13 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
     Box(Modifier.fillMaxSize().clipToBounds().then(gesture)) {
         // Compact glyphs use the same point grid as their wings, including on zoomed displays.
         // Keep the user's screen density for gesture thresholds and the resizable full card.
-        val full = scene.expanded?.cardStyle() == CardStyle.FULL
+        val full = scene.pulseExpanded || scene.expanded?.cardStyle() == CardStyle.FULL
         val grid = scene.morph.layout.screen.width / 393f
         val iconScale = min(1f,target.main.box.height/(grid*36.67f))
         val density = if (full) LocalDensity.current else Density((grid*iconScale).coerceAtLeast(.5f))
         @Composable fun Slot(index: Int, bounds: Bounds, id: String?, content: @Composable () -> Unit) {
             val selected = id != null && id == pressed
-            val bounce by animateFloatAsState(if (selected) .96f else 1f,spring(.7f,420f),label="누르기")
+            val bounce by animateFloatAsState(if (selected) .95f else 1f,spring(.7f,420f),label="누르기")
             val shift by animateFloatAsState(if (selected) drag else 0f,spring(.72f,410f),label="밀기")
             // Measure contents once at their destination. Layer properties follow the same spring as the outline.
             Layout(content = {
@@ -202,19 +228,21 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                         val b = when (index) { 1 -> f.bubble; 2 -> f.opposite; else -> f.main.box }
                         val direction = dismiss?.takeIf { it.first == id }?.second ?: 0f
                         val progress = if (direction == 0f) 0f else exit.value.coerceIn(0f,1f)
-                        alpha = if (b == null) 0f else opacity().coerceIn(0f,1f)*(1-progress)
-                        if (scene.expanded != null && android.os.Build.VERSION.SDK_INT >= 31) {
+                        val arrival = drop.value
+                        alpha = if (b == null) 0f else opacity().coerceIn(0f,1f)*(1-progress)*fade*arrival.coerceIn(0f,1f)
+                        if (android.os.Build.VERSION.SDK_INT >= 31) {
                             val blur = (1f-alpha)*3.dp.toPx()
                             renderEffect = if (blur > .6f && alpha > 0f) BlurEffect(blur,blur) else null
                         } else renderEffect = null
                         if (b != null) {
                             transformOrigin = TransformOrigin.Center
                             translationX = b.centerX-window.left-bounds.width/2f+shift+direction*progress*22.dp.toPx()
-                            translationY = b.centerY-window.top-bounds.height/2f
+                            translationY = b.centerY-window.top-bounds.height/2f+(arrival-1f)*bounds.height*.44f
                             val ratio = min(b.width.toFloat()/bounds.width,b.height.toFloat()/bounds.height)
                             val factor = if (index == 0) ratio.coerceIn(.84f,1.02f) else ratio.coerceIn(0f,1.03f)
-                            scaleX = factor*bounce
-                            scaleY = factor*bounce
+                            val pop = if (scene.pulse == null) 1f else 1f+.06f*sin(PI.toFloat()*arrival)
+                            scaleX = factor*bounce*(.72f+.28f*alpha)*pop
+                            scaleY = scaleX
                         }
                     }
                 }
@@ -222,12 +250,15 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
         }
         val body = if (target.bubble == null) scene.items else scene.items.take(1)
         val expanded = scene.expanded
-        val primary = expanded?.key ?: if (body.size > 1) dismiss?.first ?: pressed ?: body.first().key
+        val primary = if (scene.pulse!=null) "pulse" else expanded?.key ?: if (body.size > 1) dismiss?.first ?: pressed ?: body.first().key
             else body.firstOrNull()?.key
         Slot(0,target.main.box,primary) {
             key(expanded?.key,scene.pulse,body.map { it.key to it.face }) {
                 when {
                     expanded!=null -> ExpandedCard(expanded,scene.morph.header,actions)
+                    scene.pulseExpanded && scene.pulse?.notice!=null -> NoticeCard(scene.pulse.notice,scene.morph.header) {
+                        actions.event(scene.pulse,PulseAction.DISMISS)
+                    }
                     scene.pulse!=null -> MiniEvent(scene.pulse,scene.morph.layout)
                     body.isNotEmpty() -> IslandContent(body,scene.morph.layout,scene.spectrum)
                     scene.locked -> Box(Modifier.fillMaxSize().padding(start=10.dp),contentAlignment=Alignment.CenterStart) {

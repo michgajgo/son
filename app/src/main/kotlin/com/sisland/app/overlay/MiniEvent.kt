@@ -50,7 +50,7 @@ private fun Caption(text: String, color: Color) {
 @Composable
 internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
     val progress = remember(pulse) { Animatable(0f) }
-    LaunchedEffect(pulse) { progress.animateTo(1f,spring(.82f,180f)) }
+    LaunchedEffect(pulse) { progress.animateTo(1f,spring(.66f,365f)) }
     val type = pulse.type
     val color = when(type) {
         Mini.LOW,Mini.SILENT,Mini.SCREEN,Mini.RECORD,Mini.SAVED -> coral
@@ -93,6 +93,7 @@ internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
             when {
                 power -> Caption(if (type==Mini.LOW) "배터리 부족" else "충전 중",Color.White)
                 type == Mini.UNLOCK -> LockMark(true)
+                pulse.notice!=null -> NoticeIcon(pulse.notice,24.dp)
                 else -> Canvas(Modifier.size(22.dp).graphicsLayer {
                     val p = progress.value
                     if (bell) rotationZ = sin(p*14f)*28f*(1-p)
@@ -183,6 +184,7 @@ internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
                     else drawCircle(mint,2.dp.toPx())
                 }
                 type == Mini.COMPLETE -> BreathingDot(mint)
+                type == Mini.NOTICE && pulse.caption.isBlank() -> Caption("새 알림",Color.White)
                 pulse.caption.isNotBlank() -> Caption(pulse.caption,color)
                 else -> BreathingDot(color)
             }

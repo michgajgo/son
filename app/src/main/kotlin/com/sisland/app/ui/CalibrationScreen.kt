@@ -134,14 +134,21 @@ fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () ->
             control("상단 위치",c.top,0..24,"dp") { c.copy(top=it) }
             control("모서리 반경",c.corner,20..52,"dp") { c.copy(corner=it) }
         } else {
-            control("너비", c.width, 40..260, "%") { c.copy(width = it) }
-            control("높이", c.height, 40..260, "%") { c.copy(height = it) }
+            control("최소 상단 여백",c.floatingTopGap,0..20,"dp") { c.copy(floatingTopGap=it) }
+            if (mode == Preview.ACTIVE) {
+                control("활동 너비",c.activeWidth,40..260,"%") { c.copy(activeWidth=it) }
+                control("활동 높이",c.activeHeight,40..260,"%") { c.copy(activeHeight=it) }
+                control("활동 세로 위치 Y",c.activeY,-80..80,"px") { c.copy(activeY=it) }
+            } else {
+                control("기본 너비", c.width, 40..260, "%") { c.copy(width = it) }
+                control("기본 높이", c.height, 40..260, "%") { c.copy(height = it) }
+                control("기본 세로 위치 Y", c.y, -80..80, "px") { c.copy(y = it) }
+            }
             control("가로 위치 X", c.x, -80..80, "px") { c.copy(x = it) }
-            control("세로 위치 Y", c.y, -80..80, "px") { c.copy(y = it) }
             control("모서리 둥글기", c.round, 0..100, "%") { c.copy(round = it) }
             if (mode == Preview.ACTIVE) control("활동 좌우 여백", c.wings, 40..200, "%") { c.copy(wings = it) }
         }
     }
     TextButton(onClick=retry) { Text("카메라 위치 다시 측정") }
-    Detail("보정값은 화면 해상도와 밀도별로 이 기기에 저장돼요. 기본과 활동의 너비·높이·위치는 함께 바뀌어요.")
+    Detail("기본과 활동의 너비·높이·세로 위치를 따로 저장해요. 상단 여백은 공통이며 카메라가 밖으로 나오면 자동으로 줄어들어요.")
 }

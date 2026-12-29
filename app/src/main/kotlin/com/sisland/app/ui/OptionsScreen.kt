@@ -25,6 +25,19 @@ import kotlin.math.roundToInt
 
 private fun bluetooth(ctx: Context) = Build.VERSION.SDK_INT<31 || ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED
 
+private fun Context.openFirst(vararg intents: Intent?) {
+    for (intent in intents.filterNotNull()) if (runCatching { startActivity(intent) }.isSuccess) return
+    android.widget.Toast.makeText(this,"이 기기에서 설정을 열 수 없어요.",android.widget.Toast.LENGTH_SHORT).show()
+}
+
+@Composable
+private fun DurationSlider(name: String, ms: Int, save: (Int)->Unit) {
+    var value by remember(ms) { mutableFloatStateOf(ms.bannerRange()/1000f) }
+    Text("$name  ${value}초",color=Blue,fontWeight=FontWeight.SemiBold)
+    Slider(value,{ value=(it*2).roundToInt()/2f },Modifier.semanticsLabel(name),valueRange=2f..8f,steps=11,
+        onValueChangeFinished={ save((value*1000).roundToInt()) })
+}
+
 @Composable
 private fun Top(title: String,back: () -> Unit) {
     Row(verticalAlignment=Alignment.CenterVertically) {
@@ -64,12 +77,31 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
     var confirm by remember { mutableStateOf<Maintenance?>(null) }
     Top("표시와 개인정보",back)
     Group("상태바와 잠금화면") {
-        OptionSwitch("홈·앱 화면에 단색 상태바 사용",o.cleanStatus) { controller.options(o.copy(cleanStatus=it)) }
-        Detail("끄면 알약 주변에 원래 배경과 삼성 상태바가 보여요. 켜면 단색 띠로 통신사와 알림을 가리고 시간·소리 모드·연결 상태·배터리만 표시해요.")
+        OptionSwitch("iOS 상태바 오버레이",o.cleanStatus) { controller.options(o.copy(cleanStatus=it)) }
+        if (o.cleanStatus || (o.showLocked && o.cleanLockStatus)) {
+            Column(Modifier.fillMaxWidth().background(Color(0xFFF0F5FF),Panel).padding(14.dp)) {
+                Text("삼성 아이콘이 겹쳐 보여요?",fontWeight=FontWeight.Bold)
+                Detail("Good Lock → QuickStar → 상태 표시줄 아이콘 표시에서 배터리·통신사·알림 아이콘을 끄세요. 시계는 시계 설정에서 숨길 수 있어요. 지원 항목은 One UI 버전에 따라 달라요.")
+                TextButton(onClick={ context.openFirst(
+                    context.packageManager.getLaunchIntentForPackage("com.samsung.android.qstuner"),
+                    context.packageManager.getLaunchIntentForPackage("com.samsung.android.goodlock"),
+                    Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://galaxystore.samsung.com/detail/com.samsung.android.goodlock")))
+                }) { Text("QuickStar · Good Lock 열기") }
+            }
+            OptionSwitch("24시간제",o.clock24) { controller.options(o.copy(clock24=it)) }
+            OptionSwitch("통신사 이름 표시",o.carrier) { controller.options(o.copy(carrier=it)) }
+            OptionSwitch("Wi-Fi·모바일 데이터 표시",o.networkLabel) { controller.options(o.copy(networkLabel=it)) }
+            Text("시간과 아이콘 색상",fontWeight=FontWeight.SemiBold)
+            Choices(listOf("자동","흰색","검정"),o.ink.ordinal) { controller.options(o.copy(ink=StatusInk.entries[it])) }
+            if (o.ink==StatusInk.AUTO && o.cleanStatus) {
+                OptionSwitch("상단 밝기에 맞춰 반전",o.sampleBrightness) { controller.options(o.copy(sampleBrightness=it)) }
+                Detail("켜면 화면 전환 시 접근성 화면 캡처로 상단 밝기를 계산한 뒤 즉시 버려요. 저장하거나 전송하지 않아요. 끄거나 캡처할 수 없을 때는 시스템 테마를 따라요.")
+            }
+        }
         OptionSwitch("잠금화면에 표시",o.showLocked) { controller.options(o.copy(showLocked=it)) }
         Detail("잠금 중에는 활동과 충전 상태만 보여요. 제목·앨범아트·버튼은 숨겨요.")
         if (o.showLocked) {
-            OptionSwitch("잠금화면에 단색 상태바 사용",o.cleanLockStatus) {
+            OptionSwitch("잠금화면에도 iOS 상태바 표시",o.cleanLockStatus) {
                 controller.options(o.copy(cleanLockStatus=it))
             }
             Text("잠금 해제 효과",fontWeight=FontWeight.SemiBold)
@@ -78,6 +110,23 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
             }
             Detail("휴대폰 잠금이 풀릴 때만 표시해요. 다른 앱의 인증 결과는 읽지 않아요.")
         }
+    }
+    Group("알림과 미니 이벤트") {
+        OptionSwitch("일반 알림 배너",o.banners) {controller.options(o.copy(banners=it))}
+        DurationSlider("알림 표시 시간",o.noticeMs) { controller.options(o.copy(noticeMs=it)) }
+        DurationSlider("충전·소리 등 미니 이벤트",o.eventMs) { controller.options(o.copy(eventMs=it)) }
+        Detail("알림을 누르면 앱이 열리고, 길게 누르면 카드가 펼쳐져요. 누르거나 펼쳐 둔 동안에는 사라지지 않아요. 위나 양옆으로 밀어 닫으세요.")
+        OptionSwitch("알림 내용 숨기기",o.hideText) {controller.options(o.copy(hideText=it))}
+        Detail("끄면 공개 알림의 제목과 펼친 카드의 본문을 볼 수 있어요. 비공개 내용과 인증번호는 숨겨요.")
+        HorizontalDivider()
+        Detail("삼성 팝업과 겹치나요? Android에서는 다른 앱의 팝업을 강제로 끌 수 없어요. 알림 설정에서 앱별로 팝업 표시를 꺼 주세요. 메뉴가 없으면 알림 설정 첫 화면이 열려요.")
+        val notifications=Intent("android.settings.NOTIFICATION_SETTINGS").setPackage("com.android.settings")
+        OutlinedButton(onClick={ context.openFirst(
+            Intent("com.samsung.settings.NOTIFICATION_POPUP_STYLE").setPackage("com.android.settings"),
+            Intent().setClassName("com.android.settings","com.android.settings.Settings\$NotificationPopUpStyleActivity"),
+            notifications,Intent(android.provider.Settings.ACTION_SETTINGS)) }) { Text("알림 팝업 스타일 설정") }
+        OutlinedButton(onClick={ context.openFirst(Intent("android.settings.ALL_APPS_NOTIFICATION_SETTINGS").setPackage("com.android.settings"),
+            notifications,Intent(android.provider.Settings.ACTION_SETTINGS)) }) { Text("삼성 앱별 팝업 끄기") }
     }
     Group("알약 크기") {
         Choices(Preset.entries.map { it.title },o.preset.ordinal) { controller.options(o.copy(preset=Preset.entries[it])) }
@@ -100,9 +149,6 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
             else controller.options(o.copy(spectrum=false))
         }
         Detail("Android는 출력 소리의 주파수 분석에도 마이크 권한을 요구해요. 녹음하거나 저장하지 않아요. 허용하지 않으면 재생 상태에 맞춰 움직여요.")
-        OptionSwitch("일반 알림 배너",o.banners) {controller.options(o.copy(banners=it))}
-        OptionSwitch("알림 내용 숨기기",o.hideText) {controller.options(o.copy(hideText=it))}
-        Detail("숨기기를 꺼도 공개 알림의 짧은 제목만 허용해요. 민감 앱과 인증번호는 표시하지 않아요.")
         OptionSwitch("전체 화면·게임에서 숨기기",o.fullscreen) {controller.options(o.copy(fullscreen=it))}
         OutlinedButton(onClick=apps) { Text("앱별 숨김 설정") }
         OptionSwitch("활동이 없을 때 완전히 숨기기",o.transparent) {controller.options(o.copy(transparent=it))}

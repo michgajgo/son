@@ -23,20 +23,25 @@ data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
 data class Calibration(
     val x: Int = 0, val y: Int = 0, val width: Int = 100, val height: Int = 100,
     val round: Int = 100, val wings: Int = 100, val margin: Int = 10,
-    val cardHeight: Int = 160, val top: Int = 0, val corner: Int = 42
+    val cardHeight: Int = 160, val top: Int = 0, val corner: Int = 42,
+    val floatingTopGap: Int = 6, val activeWidth: Int = 100, val activeHeight: Int = 100,
+    val activeY: Int = 0
 ) {
     fun safe() = Calibration(x.coerceIn(-80,80), y.coerceIn(-80,80), width.coerceIn(40,260),
         height.coerceIn(40,260), round.coerceIn(0,100), wings.coerceIn(40,200),
-        margin.coerceIn(0,40), cardHeight.coerceIn(120,280), top.coerceIn(0,24), corner.coerceIn(20,52))
+        margin.coerceIn(0,40), cardHeight.coerceIn(120,280), top.coerceIn(0,24), corner.coerceIn(20,52),
+        floatingTopGap.coerceIn(0,20), activeWidth.coerceIn(40,260), activeHeight.coerceIn(40,260), activeY.coerceIn(-80,80))
 
-    fun encode() = listOf(x,y,width,height,round,wings,margin,cardHeight,top,corner).joinToString(",")
+    fun encode() = listOf(x,y,width,height,round,wings,margin,cardHeight,top,corner,
+        floatingTopGap,activeWidth,activeHeight,activeY).joinToString(",")
 
     companion object {
         fun decode(raw: String): Calibration? {
             val p = raw.split(',').map { it.toIntOrNull() ?: return null }
             return when (p.size) {
-                5 -> Calibration(p[0],p[1],p[2],p[3],p[4])
-                10 -> Calibration(p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7],p[8],p[9])
+                5,10,14 -> Calibration(p[0],p[1],p[2],p[3],p[4],p.getOrElse(5){100},p.getOrElse(6){10},
+                    p.getOrElse(7){160},p.getOrElse(8){0},p.getOrElse(9){42},p.getOrElse(10){6},
+                    p.getOrElse(11){p[2]},p.getOrElse(12){p[3]},p.getOrElse(13){p[1]})
                 else -> null
             }?.safe()
         }
@@ -51,7 +56,7 @@ data class Measurement(val screen: Screen, val hole: Box?, val statusInset: Int 
 
     // A fixed display origin prevents a WindowManager relocation racing a Compose draw.
     fun viewport(): Box = Box(0,0,screen.width.coerceAtLeast(0),
-        maxOf(screen.px(326),screen.points(200f),statusHeight,
+        maxOf(screen.px(342),screen.points(200f),statusHeight,
             (hole?.centerY ?: 0f).roundToInt()+80+screen.points(112f))
             .coerceIn(0,screen.height.coerceAtLeast(0)))
 }
@@ -67,15 +72,27 @@ object CutoutGeometry {
 }
 
 object PillBoundsCalculator {
+    // The flat part of each cap must cover even the corners of the measured lens rectangle.
+    fun fit(s: Screen, lens: Box, gap: Int, width: Int, height: Int, cx: Float, top: Int, radius: Float): Pill {
+        val minTop = gap.coerceIn(0,lens.top)
+        val h = height.coerceIn(lens.height,s.height-minTop)
+        val w = width.coerceIn(lens.width,s.width)
+        val capLimit = minOf((w-lens.width)/2,lens.left,s.width-lens.right)
+        val r = radius.coerceIn(0f,min(h/2f,capLimit.toFloat()))
+        val pad = ceil(r).toInt()
+        val left = (cx-w/2f).roundToInt().coerceIn(max(0,lens.right+pad-w),min(s.width-w,lens.left-pad))
+        val y = top.coerceIn(max(minTop,lens.bottom-h),min(lens.top,s.height-h))
+        return Pill(Box(left,y,left+w,y+h),r)
+    }
+
     fun calculate(m: Measurement, calibration: Calibration, scale: Float = 1f): Pill? {
         val h = m.hole ?: return null
         val s = m.screen
         if (!s.portrait || !h.inside(s)) return null
         val c = calibration.safe()
-        val w = (max(s.points(126f),h.width) * scale * c.width/100f).roundToInt().coerceIn(1,s.width)
-        val height = (s.points(36.67f) * scale * c.height/100f).roundToInt().coerceIn(1,s.height)
-        val x = (h.centerX + c.x - w/2f).roundToInt().coerceIn(0,s.width-w)
-        val y = (h.centerY + c.y - height/2f).roundToInt().coerceIn(0,s.height-height)
-        return Pill(Box(x,y,x+w,y+height),min(w,height) * (c.round / 200f))
+        val w = (s.points(114f) * scale * c.width/100f).roundToInt()
+        val height = max(h.height,(s.points(32.5f) * scale * c.height/100f).roundToInt())
+        return fit(s,h,s.px(c.floatingTopGap),w,height,h.centerX+c.x,
+            (h.centerY+c.y-height/2f).roundToInt(),height*c.round/200f)
     }
 }

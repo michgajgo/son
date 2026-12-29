@@ -20,6 +20,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.sisland.app.activity.*
 import com.sisland.app.state.CardStyle
+import com.sisland.app.state.Notice
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.drawable.toBitmap
 import com.sisland.app.state.cardStyle
 import kotlinx.coroutines.delay
 
@@ -37,6 +40,35 @@ private fun title(item: LiveItem) = item.track?.title ?: when (item.face) {
     Face.SCREEN -> "화면 녹화"
     Face.HOTSPOT -> "핫스팟"
     else -> if (item.navigation) "길안내" else "진행률"
+}
+
+@Composable
+internal fun NoticeIcon(notice: Notice, diameter: Dp) {
+    val pm = LocalContext.current.packageManager
+    val image = remember(notice.pkg) { runCatching {
+        pm.getApplicationIcon(notice.pkg).toBitmap(108,108).asImageBitmap()
+    }.getOrNull() }
+    if (image != null) Image(image,notice.app,Modifier.size(diameter))
+    else Box(Modifier.size(diameter).background(lilac,CircleShape),contentAlignment=Alignment.Center) {
+        Text(notice.app.take(1),color=Color.Black,fontWeight=FontWeight.Bold,fontSize=13.sp)
+    }
+}
+
+@Composable
+internal fun NoticeCard(notice: Notice, header: Int, close: () -> Unit) {
+    val inset = with(LocalDensity.current) { header.toDp() }
+    Row(Modifier.fillMaxSize().padding(top=inset,start=20.dp,end=12.dp,bottom=10.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        NoticeIcon(notice,40.dp)
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+            Text(notice.app,color=Color.LightGray,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(notice.title.ifBlank { "새 알림" },color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Bold,
+                maxLines=1,overflow=TextOverflow.Ellipsis)
+            if (notice.body.isNotBlank()) Text(notice.body,color=Color.White,fontSize=14.sp,lineHeight=19.sp,
+                maxLines=2,overflow=TextOverflow.Ellipsis)
+        }
+        ActionIcon(null,40.dp,Color(0xFF333336),close)
+    }
 }
 
 @Composable

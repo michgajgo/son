@@ -30,6 +30,9 @@ class CalibrationRepository(private val context: Context) {
         put("drift",o.drift); put("fullscreen",o.fullscreen)
         // Version 1004 persisted the old opaque default even without a user choice.
         put("statusStrip",o.cleanStatus); put("lockStatusStrip",o.cleanLockStatus)
+        put("noticeMs",o.noticeMs.bannerRange()); put("eventMs",o.eventMs.bannerRange())
+        put("clock24",o.clock24); put("carrier",o.carrier); put("networkLabel",o.networkLabel)
+        put("ink",o.ink.name); put("sampleBrightness",o.sampleBrightness)
         put("showLocked",o.showLocked); put("unlockCheck",o.unlockCheck)
         put("keyboard",o.hideKeyboard); put("secure",o.secureCapture); put("spectrum",o.spectrum)
         put("blocked", JSONArray(o.blocked)); put("allowed",JSONArray(o.allowed))
@@ -46,7 +49,11 @@ class CalibrationRepository(private val context: Context) {
             packages("blocked"), packages("allowed"),obj.optBoolean("keyboard",false),
             obj.optBoolean("secure",false),obj.optBoolean("spectrum",false),
             cleanStatus=obj.optBoolean("statusStrip",false),showLocked=obj.optBoolean("showLocked",true),
-            unlockCheck=obj.optBoolean("unlockCheck",false),cleanLockStatus=obj.optBoolean("lockStatusStrip",false))
+            unlockCheck=obj.optBoolean("unlockCheck",false),cleanLockStatus=obj.optBoolean("lockStatusStrip",false),
+            noticeMs=obj.optInt("noticeMs",4500).bannerRange(),eventMs=obj.optInt("eventMs",3000).bannerRange(),
+            clock24=obj.optBoolean("clock24",false),carrier=obj.optBoolean("carrier",false),
+            networkLabel=obj.optBoolean("networkLabel",true),sampleBrightness=obj.optBoolean("sampleBrightness",false),
+            ink=StatusInk.entries.firstOrNull { it.name==obj.optString("ink") } ?: StatusInk.AUTO)
     }.getOrDefault(Options())
     suspend fun read(): Saved {
         val prefs = context.profiles.data.first()

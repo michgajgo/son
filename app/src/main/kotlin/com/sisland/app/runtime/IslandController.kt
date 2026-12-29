@@ -9,6 +9,7 @@ import com.sisland.app.activity.Control
 import com.sisland.app.live.LiveHub
 import com.sisland.app.live.SystemSignals
 import com.sisland.app.overlay.Interactions
+import com.sisland.app.overlay.PulseAction
 import com.sisland.app.overlay.VisibilityGuard
 import com.sisland.app.settings.Maintenance
 import com.sisland.app.geometry.*
@@ -39,13 +40,14 @@ class IslandController(private val app: Application) {
     private var hub: LiveHub? = null
     private var guard: VisibilityGuard? = null
     private var banner: Job? = null
+    private var dwell: Dwell? = null
     private val delayedCharge = WakeCharge()
     private var sawKeyguard = false
     private var retry: Job? = null
     private var backoff = 1000L
-    private val interactions = Interactions(::perform,::expand) { key ->
+    private val interactions = Interactions(::perform,::expand,{ key ->
         if (current.visible && tracker?.locked() == false) hub?.hide(key)
-    }
+    },::pulseAction)
     private val flow = MutableStateFlow(IslandState(userEnabled = preferences.userEnabled, phase = if (DeviceGate.supported()) Phase.OFF else Phase.UNSUPPORTED))
     val state = flow.asStateFlow()
     private val current get() = flow.value
@@ -91,6 +93,11 @@ class IslandController(private val app: Application) {
 
     fun notification(source: IslandNotificationListener, sbn: StatusBarNotification, removed: Boolean) {
         if (listener.get() !== source || current.phase != Phase.RUNNING) return
+        if (current.pulse?.notice?.key == sbn.key) {
+            banner?.cancel()
+            flow.value = current.copy(pulse=null,pulseExpanded=false,pulseClosing=false)
+            render()
+        }
         runCatching { if (removed) hub?.removed(sbn.key) else hub?.posted(sbn) }
     }
 
@@ -247,20 +254,62 @@ class IslandController(private val app: Application) {
             current.queue.ordered.firstOrNull()?.kind == com.sisland.app.activity.Kind.CALL) return
         if (current.pulse?.type == Mini.CHARGE && (p.type == Mini.UNLOCK || p.type == Mini.UNLOCK_CHECK)) return
         if (p.type == Mini.RECORD && current.queue.ordered.any { it.face == com.sisland.app.activity.Face.RECORD }) return
+        if (current.pulse != null && !current.pulseClosing && (current.pulseExpanded || dwell?.paused == true ||
+            (current.pulse?.type == Mini.NOTICE && p.type != Mini.NOTICE))) return
         banner?.cancel()
-        flow.value = current.copy(pulse=p)
+        flow.value = current.copy(pulse=p,pulseExpanded=false,pulseClosing=false)
         render()
         if (!current.active) return
+        dwell = Dwell(p.type.dwell(current.options),SystemClock.elapsedRealtime())
+        schedule(p)
+    }
+
+    private fun schedule(p: Pulse) {
+        val timer = dwell ?: return
+        banner?.cancel()
         banner = scope.launch {
-            delay(p.type.durationMs)
-            if (current.pulse === p) { flow.value=current.copy(pulse=null); render() }
+            delay(timer.remaining(SystemClock.elapsedRealtime()).coerceAtLeast(1L))
+            if (current.pulse === p && !timer.paused) dismiss(p)
+        }
+    }
+
+    private fun dismiss(p: Pulse) {
+        if (current.pulse !== p || current.pulseClosing) return
+        banner?.cancel()
+        flow.value=current.copy(pulseClosing=true)
+        render()
+        banner=scope.launch {
+            delay(110)
+            if (current.pulse === p) {
+                flow.value=current.copy(pulse=null,pulseClosing=false,pulseExpanded=false)
+                render()
+            }
+        }
+    }
+
+    private fun pulseAction(p: Pulse, action: PulseAction) {
+        if (current.pulse !== p || current.pulseClosing || current.preview != null) return
+        when (action) {
+            PulseAction.DOWN -> { banner?.cancel(); dwell?.pause(SystemClock.elapsedRealtime()) }
+            PulseAction.UP -> if (!current.pulseExpanded) {
+                dwell?.resume(SystemClock.elapsedRealtime()); schedule(p)
+            }
+            PulseAction.DISMISS -> dismiss(p)
+            PulseAction.EXPAND -> if (p.notice != null && tracker?.locked() == false) {
+                banner?.cancel(); dwell?.pause(SystemClock.elapsedRealtime())
+                flow.value=current.copy(pulseExpanded=true); render()
+            }
+            PulseAction.OPEN -> if (current.visible && tracker?.locked() == false) {
+                if (p.notice != null && hub?.openNotice(p.notice) != true)
+                    android.widget.Toast.makeText(app,"이 알림을 열 수 없어요.",android.widget.Toast.LENGTH_SHORT).show()
+                dismiss(p)
+            }
         }
     }
     private fun expand(key: String?) {
         if (tracker?.locked() != false || current.preview != null) return
-        if (current.pulse!=null) {
-            banner?.cancel(); flow.value = current.copy(pulse=null); render()
-        } else hub?.expand(key)
+        val p=current.pulse
+        if (p!=null) dismiss(p) else hub?.expand(key)
     }
 
     private fun measure(t: CutoutTracker) {

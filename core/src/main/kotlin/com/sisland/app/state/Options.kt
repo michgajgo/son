@@ -4,14 +4,20 @@ enum class Preset(val title: String, val scale: Float) { SLIM("작게",.84f), NO
 enum class Side { LEFT, RIGHT, NONE }
 enum class Mini { CHARGE, LOW, HEADSET, SILENT, VIBRATE, SOUND, RECORD, SCREEN, HOTSPOT, COMPLETE, NOTICE, UNLOCK, TORCH_ON, TORCH_OFF, FOCUS_ON, FOCUS_OFF, SAVED, UNLOCK_CHECK }
 // No generated toString(): transient text must never enter a diagnostic dump.
-class Pulse(val type: Mini, val caption: String, val level: Int? = null, val elapsedSec: Long? = null)
+class Notice(val key: String, val pkg: String, val app: String, val title: String, val body: String)
+class Pulse(val type: Mini, val caption: String, val level: Int? = null, val elapsedSec: Long? = null,
+            val notice: Notice? = null)
+enum class StatusInk { AUTO, WHITE, BLACK }
 data class Options(val preset: Preset = Preset.NORMAL, val side: Side = Side.RIGHT,
     val sensitivity: Int = 100, val hideText: Boolean = true, val banners: Boolean = true,
     val transparent: Boolean = false, val drift: Boolean = true, val fullscreen: Boolean = true,
     val blocked: Set<String> = emptySet(), val allowed: Set<String> = emptySet(),
     val hideKeyboard: Boolean = false, val secureCapture: Boolean = false,
     val spectrum: Boolean = false, val cleanStatus: Boolean = false, val showLocked: Boolean = true,
-    val unlockCheck: Boolean = false, val cleanLockStatus: Boolean = false) {
+    val unlockCheck: Boolean = false, val cleanLockStatus: Boolean = false,
+    val noticeMs: Int = 4500, val eventMs: Int = 3000, val clock24: Boolean = false,
+    val carrier: Boolean = false, val networkLabel: Boolean = true, val ink: StatusInk = StatusInk.AUTO,
+    val sampleBrightness: Boolean = false) {
     fun useStatusStrip(locked: Boolean) = if (locked) showLocked && cleanLockStatus else cleanStatus
 
     fun visibility(foreground: String, game: Boolean, barsHidden: Boolean, keyboard: Boolean): Reason? = when {
@@ -25,7 +31,14 @@ data class Options(val preset: Preset = Preset.NORMAL, val side: Side = Side.RIG
 object Privacy {
     private val markers = listOf("bank","kakaopay","samsungpay","samsungwallet","toss","viva.republica","payco","wooribank","shinhan","kbstar","kftc","nhsmart","finance","authenticator","password","bitwarden","keepass","onepassword","lastpass","dashlane","samsungpass","securefolder","com.android.settings","permissioncontroller","wallet","com.ahnlab","otp","security")
     fun sensitive(pkg: String): Boolean = markers.any { pkg.contains(it,true) }
-    private val secret = Regex("[0-9]|인증|암호|비밀번호|otp|code|password",RegexOption.IGNORE_CASE)
+    private val secret = Regex("\\p{N}|인증|암호|비밀번호|일회용|보안문자|otp|code|password|verification|passkey",RegexOption.IGNORE_CASE)
+    fun publicNotice(hidden: Boolean, public: Boolean, text: () -> Pair<String,String>): Pair<String,String> {
+        val empty = "" to ""
+        if (hidden || !public) return empty
+        val (title,body) = text()
+        if (secret.containsMatchIn(title) || secret.containsMatchIn(body)) return empty
+        return title.trim().take(48) to body.trim().take(160)
+    }
     fun banner(pkg: String, hidden: Boolean, public: Boolean, title: () -> String): String {
         if (sensitive(pkg)) return ""
         if (hidden || !public) return ""

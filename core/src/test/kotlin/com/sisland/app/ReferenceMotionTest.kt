@@ -14,7 +14,7 @@ class ReferenceMotionTest {
     private fun shape(count: Int, style: CardStyle? = null, event: Mini? = null) =
         Morph.make(base,m,count,style!=null,event!=null,Options(),Calibration(),style ?: CardStyle.FULL,event)
 
-    @Test fun referenceSpringTakesAboutNineVideoFramesToReachTheCard() {
+    @Test fun openOvershootsAtSixFramesAndSettlesByTwelve() {
         // Unit mass spring from rest, sampled at 30 fps with system animation scale 1.
         fun sample(frame: Int): Double {
             val z = IslandMotion.OPEN.damping.toDouble()
@@ -23,10 +23,10 @@ class ReferenceMotionTest {
             val t = frame/30.0
             return 1-kotlin.math.exp(-w*z*t)*(kotlin.math.cos(w*a*t)+z/a*kotlin.math.sin(w*a*t))
         }
-        assertTrue(sample(3) in 0.35..0.55)
-        assertTrue(sample(6) in 0.78..0.90)
-        assertTrue(sample(9) in 0.97..1.01)
-        assertTrue((0..30).maxOf { sample(it) } < 1.02)
+        assertTrue(sample(3) in 0.68..0.79)
+        assertTrue(sample(6) in 1.05..1.08)
+        assertTrue(sample(12) in 0.99..1.01)
+        assertTrue((0..30).maxOf { sample(it) } < 1.09)
     }
 
     @Test fun contentAndDetachmentFollowTheOutline() {
@@ -44,11 +44,11 @@ class ReferenceMotionTest {
     }
 
     @Test fun scalesCompactAndWingsOnOnePointGrid() {
-        assertEquals(378,base.box.width)
-        assertEquals(110,base.box.height)
-        assertEquals(55f,base.radius,0f)
+        assertEquals(342,base.box.width)
+        assertEquals(98,base.box.height)
+        assertEquals(49f,base.radius,0f)
         val single = shape(1).layout
-        assertEquals(660,single.target.box.width)
+        assertEquals(552,single.target.box.width)
         assertEquals(157,single.gapStart-single.target.box.left)
         assertEquals(157,single.target.box.right-single.gapEnd)
         for (dpi in listOf(320,420,560,640)) {
@@ -63,9 +63,9 @@ class ReferenceMotionTest {
             assertEquals(252,short.box.height)
             assertEquals(126f,short.radius,0f)
         }
-        assertEquals(Box(30,0,1149,480),shape(1,CardStyle.FULL).target.bounds)
+        assertEquals(Box(30,18,1149,498),shape(1,CardStyle.FULL).target.bounds)
         assertEquals(1074,shape(0,event=Mini.CHARGE).target.bounds.width)
-        assertEquals(2950L,Mini.CHARGE.durationMs)
+        assertEquals(3000L,Mini.CHARGE.durationMs)
         assertTrue(Mini.UNLOCK.durationMs < Mini.SILENT.durationMs)
     }
 

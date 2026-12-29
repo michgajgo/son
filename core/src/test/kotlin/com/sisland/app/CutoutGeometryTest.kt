@@ -28,7 +28,7 @@ class CutoutGeometryTest {
         val m = Measurement(screen, hole)
         val box = PillBoundsCalculator.calculate(m, Calibration(-20,20))!!.box
         assertEquals(hole.centerX-20, box.centerX, .5f)
-        assertEquals(hole.centerY+20, box.centerY, .5f)
+        assertEquals(hole.top,box.top) // Positive offsets stop at the upper edge of the lens.
         assertNotEquals(screen.profile,screen.copy(density=480).profile)
         assertNotEquals(screen.profile,screen.copy(width=1440).profile)
     }

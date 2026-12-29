@@ -56,8 +56,8 @@ object CallActions {
         "받기", "응답", "전화 받기", "전화받기", "수락", "통화 수락", "answer", "accept" -> Control.ANSWER
         "거절", "수신 거절", "거부", "전화 거절", "decline", "reject" -> Control.DECLINE
         "종료", "통화 종료", "전화 끊기", "끊기", "hang up", "end call", "end" -> Control.END
-        "스피커", "스피커 켜기", "스피커 끄기", "speaker", "speaker on", "speaker off" -> Control.SPEAKER
-        "음소거", "음소거 해제", "mute", "unmute" -> Control.MUTE
+        "스피커", "스피커폰", "스피커 켜기", "스피커 끄기", "스피커폰 켜기", "스피커폰 끄기", "speaker", "speaker on", "speaker off", "speakerphone" -> Control.SPEAKER
+        "음소거", "음소거 해제", "마이크 끄기", "마이크 켜기", "mute", "unmute", "mute microphone", "unmute microphone" -> Control.MUTE
         else -> null
     }
     fun allowed(incoming: Boolean, control: Control): Boolean = if (incoming)
@@ -65,7 +65,7 @@ object CallActions {
     fun clock(label: String): Control? = when(label.trim().lowercase()) {
         "일시정지","일시 정지","일시 중지","pause" -> Control.PAUSE
         "재개","계속","다시 시작","resume","continue" -> Control.RESUME
-        "취소","종료","중지","해제","cancel","stop","dismiss" -> Control.CANCEL
+        "취소","종료","중지","정지","해제","알람 해제","알람 끄기","타이머 취소","cancel","stop","dismiss","dismiss alarm" -> Control.CANCEL
         else -> null
     }
 }

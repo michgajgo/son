@@ -32,7 +32,19 @@ class DisplayMeasurement(context: Context) {
             window.resources.configuration.densityDpi.coerceAtLeast(0), display.rotation, display.displayId)
         val cutout = full.windowInsets.displayCutout ?: display.cutout
         val boxes = cutout?.boundingRects.orEmpty().map { Box(it.left, it.top, it.right, it.bottom) }
-        return Measurement(screen, CutoutGeometry.detect(screen, boxes, cutout?.safeInsetTop ?: 0),
+        val reported = CutoutGeometry.detect(screen, boxes, cutout?.safeInsetTop ?: 0)
+        // Some panels include the entire unsafe band above the physical lens in the rect.
+        // Only narrow that band with an actual, enclosed cutout path, never a guessed offset.
+        val lens = if (android.os.Build.VERSION.SDK_INT >= 31 && reported?.top == 0) {
+            cutout?.cutoutPath?.let { path ->
+                val bounds = android.graphics.RectF()
+                path.computeBounds(bounds,true)
+                val r = android.graphics.Rect()
+                bounds.roundOut(r)
+                Box(r.left,r.top,r.right,r.bottom).takeIf { it.inside(screen) && it.union(reported)==reported }
+            }
+        } else null
+        return Measurement(screen, lens ?: reported,
             full.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top)
     }
 }

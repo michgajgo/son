@@ -3,14 +3,29 @@ package com.sisland.app.state
 import com.sisland.app.activity.*
 
 /** Timing and geometry in the reference's 393-point portrait coordinate system. */
-val Mini.durationMs: Long get() = when (this) {
-    Mini.CHARGE -> 2950
-    Mini.HEADSET -> 3200
+fun Int.bannerRange() = coerceIn(2000,8000)
+fun Mini.dwell(o: Options): Long = when (this) {
+    Mini.NOTICE -> o.noticeMs.bannerRange().toLong()
     Mini.UNLOCK -> 760
     Mini.UNLOCK_CHECK -> 1350
-    Mini.SILENT, Mini.VIBRATE, Mini.SOUND, Mini.LOW -> 1750
-    Mini.TORCH_ON, Mini.TORCH_OFF, Mini.FOCUS_ON, Mini.FOCUS_OFF -> 1850
-    else -> 2000
+    else -> o.eventMs.bannerRange().toLong()
+}
+val Mini.durationMs: Long get() = dwell(Options())
+
+fun acceptsTouch(passive: Boolean, hasItems: Boolean, pulse: Pulse?) = !passive && (hasItems || pulse != null)
+
+/** Monotonic, resumable countdown. A hold never resets the budget. */
+class Dwell(private var budget: Long, now: Long) {
+    private var start: Long? = now
+    val paused get() = start == null
+    fun remaining(now: Long) = (budget - (start?.let { (now-it).coerceAtLeast(0) } ?: 0)).coerceAtLeast(0)
+    fun pause(now: Long) { budget = remaining(now); start = null }
+    fun resume(now: Long) { if (paused) start = now }
+}
+
+fun statusTime(hour: Int, minute: Int, clock24: Boolean): String {
+    val h = if (clock24) hour.toString().padStart(2,'0') else ((hour+11)%12+1).toString()
+    return "$h:${minute.toString().padStart(2,'0')}"
 }
 
 val Mini.widthPoints: Float get() = when (this) {

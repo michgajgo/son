@@ -22,7 +22,7 @@ class OneUiTest {
     }
 
     @Test fun oldAndNewProfilesClampAndRoundTrip() {
-        assertEquals(Calibration(5,-5,88,120,70),Calibration.decode("5,-5,88,120,70"))
+        assertEquals(Calibration(5,-5,88,120,70,activeWidth=88,activeHeight=120,activeY=-5),Calibration.decode("5,-5,88,120,70"))
         assertNull(Calibration.decode("0,,2,3,4"))
         val c = Calibration(-100,500,-1,987,110,900,45,399,-7,-1).safe()
         assertEquals(Calibration(-80,80,40,260,100,200,40,280,0,20),c)
@@ -42,7 +42,7 @@ class OneUiTest {
 
     @Test fun activeCalibrationAffectsBothAxesAndWings() {
         val a = morph(Calibration(),1).target.main.box
-        val b = morph(Calibration(80,80,120,150,100,130),1).target.main.box
+        val b = morph(Calibration(x=80,activeY=80,activeWidth=120,activeHeight=150,wings=130),1).target.main.box
         assertTrue(b.width>a.width && b.height>a.height)
         assertEquals(a.centerX+80,b.centerX,1f)
         assertTrue(b.centerY>a.centerY)
@@ -64,7 +64,7 @@ class OneUiTest {
 
     @Test fun expandedUsesDisplayEdgesAndTripleHasIndependentTargets() {
         val card = morph(Calibration(),card=true).target.main
-        assertEquals(Box(35,0,1405,560),card.box)
+        assertEquals(Box(35,12,1405,572),card.box)
         assertEquals(147f,card.radius,0f)
         val t = morph(Calibration()).target
         assertTrue(t.opposite!!.right < t.main.box.left && t.bubble!!.left > t.main.box.right)
