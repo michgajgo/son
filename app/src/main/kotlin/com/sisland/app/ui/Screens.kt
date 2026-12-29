@@ -65,7 +65,7 @@ fun OnboardingScreen(s: IslandState, unrestricted: Boolean, launchSettings: (Des
         modifier = Modifier.fillMaxWidth())
     Column(Modifier.fillMaxWidth().background(Color.White, Panel).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PermissionStep("1. 접근성 서비스", "설치된 앱에서 S 아일랜드를 켜세요. 밝기 반전을 직접 켤 때만 화면을 캡처해 상단 색상과 밝기를 읽고 이미지를 즉시 버려요. 글자나 입력값은 조회하지 않아요.",
+        PermissionStep("1. 접근성 서비스", "설치된 앱에서 S 아일랜드를 켜세요. 상태바 양옆은 투명하며 배경을 캡처하지 않아요. 글자나 입력값은 조회하지 않아요.",
             p.accessibility, "접근성 설정") { launchSettings(Destination.ACCESS) }
         HorizontalDivider()
         PermissionStep("2. 알림 접근", "음악과 통화, 시계, 진행률을 표시하고 일반 알림은 기본적으로 내용 없이 알려요. 알림·음악 정보를 저장하거나 외부로 보내지 않아요.",

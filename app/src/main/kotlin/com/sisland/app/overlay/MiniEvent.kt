@@ -47,58 +47,114 @@ private fun Caption(text: String, color: Color) {
         style=TextStyle(color=color,fontWeight=FontWeight.Medium,fontSize=13.sp))
 }
 
+/** Swap the captions in place so a longer translation never pushes an icon off its wing. */
 @Composable
-internal fun TorchContent(on: Boolean, caption: String?, closing: Boolean) {
-    val reveal=remember(caption) { Animatable(0f) }
-    LaunchedEffect(caption,closing) {
-        if (caption==null) return@LaunchedEffect
-        if (closing) reveal.animateTo(0f,tween(100)) else {
-            delay(if (on) 180L else 230L)
-            reveal.animateTo(1f,tween(240))
+private fun FlipLabel(before: String, after: String, start: Color, end: Color, phase: () -> Float) {
+    Box(contentAlignment=Alignment.Center) {
+        listOf(false,true).forEach { incoming ->
+            Box(Modifier.graphicsLayer {
+                val t=phase()
+                alpha=if (incoming) t else 1f-t
+                translationY=(if (incoming) 1f-t else -t)*size.height*.48f
+                scaleX=.85f+.15f*alpha
+                scaleY=scaleX
+            }) { Caption(if (incoming) after else before,if (incoming) end else start) }
         }
-    }
-    Row(Modifier.fillMaxSize().padding(start=7.dp,end=14.dp),verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.SpaceBetween) {
-        TorchIcon(on,30.dp,animateLight=true)
-        if (caption!=null) Box(Modifier.graphicsLayer {
-            alpha=reveal.value
-            translationY=(1f-alpha)*size.height*.35f
-        }) { Caption(caption,if (on) Color.White else Color.LightGray) }
     }
 }
 
 @Composable
-internal fun TorchIcon(on: Boolean, diameter: Dp, animateLight: Boolean=false) {
-    val lightLevel = remember { Animatable(if (on && !animateLight) 1f else 0f) }
-    LaunchedEffect(on) {
-        if (animateLight) delay(if (on) 150L else 230L)
-        lightLevel.animateTo(if (on) 1f else 0f,tween(if (on) 310 else 130))
-    }
-    Canvas(Modifier.size(diameter)) {
-        scale(size.minDimension/32f,pivot=Offset.Zero) {
-            val p=lightLevel.value.coerceIn(0f,1f)
-            val ink=lerp(Color(0xFF909096),Color.White,p)
-            if (p>0f) {
-                val light=Offset(16f,9f)
-                drawCircle(Brush.radialGradient(listOf(Color.White,Color(0xB2D9CFFF),Color(0x00AE8CFF)),light,14f),
-                    radius=14f,center=light,alpha=p)
-                drawRoundRect(Color.White.copy(alpha=.88f*p),Offset(10f,5.8f),Size(12f,2.3f),CornerRadius(1.2f))
-            }
-            drawRoundRect(ink,Offset(10.5f,8.6f),Size(11f,4f),CornerRadius(1.2f))
-            drawPath(Path().apply {
-                moveTo(10.5f,13.6f); lineTo(21.5f,13.6f); lineTo(19.2f,17.4f)
-                lineTo(19.2f,27f); quadraticTo(16f,29f,12.8f,27f); lineTo(12.8f,17.4f); close()
-            },ink)
-            drawCircle(Color(0xFF50505C),1.4f,Offset(16f,19.2f))
+internal fun TorchContent(on: Boolean, caption: String?, closing: Boolean) {
+    val time=remember(on) { Animatable(if (caption==null) 800f else 0f) }
+    LaunchedEffect(time) { if (time.value<800f) time.animateTo(800f,tween(800,easing=LinearEasing)) }
+    val fade by animateFloatAsState(if (closing) 0f else 1f,tween(105),label="손전등 글자")
+    Row(Modifier.fillMaxSize().padding(start=6.dp,end=18.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.SpaceBetween) {
+        TorchIcon(on,34.dp) { EventMotion.torch(time.value,on) }
+        if (caption!=null) Box(Modifier.graphicsLayer { alpha=fade }) {
+            FlipLabel(if (on) "끔" else "켬",caption,if (on) Color.LightGray else Color.White,
+                if (on) Color.White else Color.LightGray) { EventMotion.label(time.value,on) }
         }
     }
+}
+
+@Composable
+internal fun TorchIcon(on: Boolean, diameter: Dp, level: () -> Float = { if (on) 1f else 0f }) {
+    Canvas(Modifier.size(diameter)) {
+        scale(size.minDimension/34f,pivot=Offset.Zero) {
+            val p=level().coerceIn(0f,1f)
+            val ink=lerp(Color(0xFF83838B),Color(0xFFFCFCFF),p)
+            if (p>0f) {
+                val lamp=Offset(17f,8.7f)
+                val radius=9f+7f*p
+                scale(1.15f,.73f,lamp) {
+                    drawCircle(Brush.radialGradient(listOf(Color.White,Color(0xE5E9E5FF),
+                        Color(0x617C64DF),Color.Transparent),lamp,radius),radius,lamp,p)
+                }
+                drawRoundRect(Color.White.copy(alpha=p),Offset(11.4f,7.5f),Size(11.2f,1.8f),CornerRadius(1f))
+            }
+            drawRoundRect(ink,Offset(11.6f,9.9f),Size(10.8f,3.6f),CornerRadius(.9f))
+            drawPath(Path().apply {
+                moveTo(11.7f,14.4f); lineTo(22.3f,14.4f); lineTo(20f,18.3f)
+                lineTo(20f,27.4f); cubicTo(20f,30f,14f,30f,14f,27.4f); lineTo(14f,18.3f); close()
+            },ink)
+            drawRoundRect(Color(0xFF47474F),Offset(15.65f,18.9f),Size(2.7f,4.3f),CornerRadius(1.4f))
+            drawCircle(ink,1f,Offset(17f,22f-1.6f*p))
+        }
+    }
+}
+
+@Composable
+private fun SoundEvent(pulse: Pulse, layout: LiveLayout) {
+    val time=remember(pulse) { Animatable(0f) }
+    LaunchedEffect(time) { time.animateTo(920f,tween(920,easing=LinearEasing)) }
+    val before=pulse.previous ?: Mini.SOUND
+    val type=pulse.type
+    fun color(mode: Mini) = if (mode==Mini.SILENT) Color(0xFFFF453A) else Color.White
+    val start=color(before)
+    val end=color(type)
+    Wings(layout, {
+        Canvas(Modifier.size(22.dp).graphicsLayer {
+            val t=((time.value-180f)/650f).coerceIn(0f,1f)
+            transformOrigin=TransformOrigin(.5f,.2f)
+            if (type==Mini.VIBRATE) translationX=size.width*.13f*sin(t*33f)*(1f-t)
+            else rotationZ=sin(t*14f)*(1-t)*30f
+        }) {
+            val p=EventMotion.slash(time.value)
+            val ink=lerp(start,end,p)
+            val slash=when {
+                type==Mini.SILENT -> p
+                before==Mini.SILENT -> 1f-p
+                else -> 0f
+            }
+            scale(size.minDimension/24f,pivot=Offset.Zero) {
+                drawPath(Path().apply {
+                    moveTo(3f,17f); cubicTo(7f,13f,2f,3f,12f,3f)
+                    cubicTo(22f,3f,17f,13f,21f,17f); quadraticTo(22f,19f,19f,19f)
+                    lineTo(5f,19f); quadraticTo(2f,19f,3f,17f); close()
+                },ink)
+                drawCircle(ink,1.8f,Offset(12f,3.7f))
+                drawArc(ink,0f,180f,true,Offset(9.7f,18.1f),Size(4.6f,4.6f))
+                if (slash>0f) {
+                    val tip=Offset(2.3f+19.4f*slash,2.3f+19.4f*slash)
+                    drawLine(Color.Black,Offset(2.3f,2.3f),tip,4.8f,StrokeCap.Round)
+                    drawLine(ink,Offset(2.3f,2.3f),tip,2.1f,StrokeCap.Round)
+                }
+            }
+        }
+    }, {
+        FlipLabel(when(before) { Mini.SILENT -> "무음"; Mini.VIBRATE -> "진동"; else -> "소리" },
+            pulse.caption,start,end) { EventMotion.phase(time.value,375,660) }
+    })
 }
 
 @Composable
 internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
-    val progress = remember(pulse) { Animatable(0f) }
-    LaunchedEffect(pulse) { progress.animateTo(1f,spring(.66f,365f)) }
     val type = pulse.type
+    if (type == Mini.UNLOCK_CHECK) return UnlockCheck()
+    if (type == Mini.SILENT || type == Mini.VIBRATE || type == Mini.SOUND) return SoundEvent(pulse,layout)
+    val progress = remember(pulse) { Animatable(0f) }
+    LaunchedEffect(pulse) { delay(95); progress.animateTo(1f,spring(.82f,195f)) }
     val notice = pulse.notice
     val color = when(type) {
         Mini.LOW,Mini.SILENT,Mini.SCREEN,Mini.RECORD,Mini.SAVED -> coral
@@ -108,10 +164,6 @@ internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
         else -> Color.White
     }
     val level = pulse.level
-    if (type == Mini.UNLOCK_CHECK) {
-        UnlockCheck()
-        return
-    }
     if (type == Mini.SAVED) {
         Row(Modifier.fillMaxSize().padding(horizontal=24.dp),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.SpaceBetween) {
@@ -135,7 +187,7 @@ internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
         return
     }
     val power = type == Mini.LOW || type == Mini.CHARGE
-    val bell = type == Mini.SILENT || type == Mini.VIBRATE || type == Mini.SOUND || type == Mini.NOTICE
+    val bell = type == Mini.NOTICE
     Wings(layout, {
         Stagger(45) {
             when {
@@ -158,11 +210,6 @@ internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
                                     cubicTo(22f,3f,17f,14f,21f,18f); close()
                                 },color)
                                 drawCircle(color,2f,Offset(12f,20f))
-                                if (type==Mini.SILENT || type==Mini.VIBRATE) {
-                                    val end = Offset(3f+18*p,3f+18*p)
-                                    drawLine(Color.Black,Offset(3f,3f),end,4.5f,StrokeCap.Round)
-                                    drawLine(color,Offset(3f,3f),end,2f,StrokeCap.Round)
-                                }
                             }
                             type == Mini.FOCUS_ON || type == Mini.FOCUS_OFF -> {
                                 rotate((p-1f)*40f,Offset(12f,12f)) {
@@ -227,34 +274,60 @@ internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
     })
 }
 
-
-/** Only shown for an observed device keyguard dismissal. No biometric state is inferred. */
+/** Only after a real keyguard dismissal. This visual never initiates or infers biometric authentication. */
 @Composable
 private fun UnlockCheck() {
-    val ring = remember { Animatable(0f) }
-    val mark = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(110)
-        ring.animateTo(1f,tween(330))
-        mark.animateTo(1f,tween(210))
-    }
+    val time=remember { Animatable(0f) }
+    LaunchedEffect(Unit) { time.animateTo(960f,tween(960,easing=LinearEasing)) }
+    val check=remember { PathMeasure().apply {
+        setPath(Path().apply { moveTo(17f,32f); lineTo(27f,42f); lineTo(47f,21f) },false)
+    } }
+    val visible=remember { Path() }
     Box(Modifier.fillMaxSize().padding(top=26.dp),contentAlignment=Alignment.Center) {
-        Canvas(Modifier.size(58.dp)) {
-            val p = ring.value
-            val color = lerp(Color(0xFF95DAFE),Color(0xFF7BE5A3),p)
-            val line = Stroke(3.dp.toPx(),cap=StrokeCap.Round,join=StrokeJoin.Round)
-            drawCircle(color.copy(.15f),style=line)
-            drawArc(color,-90f,p*360f,false,style=line)
-            val d = size.minDimension
-            val check = Path().apply {
-                moveTo(d*.28f,d*.51f)
-                lineTo(d*.46f,d*.67f)
-                lineTo(d*.74f,d*.34f)
+        Canvas(Modifier.size(62.dp)) {
+            val ms=time.value
+            val face=EventMotion.face(ms)
+            val orbit=EventMotion.orbit(ms)
+            val ring=EventMotion.ring(ms)
+            val tick=EventMotion.tick(ms)
+            val green=Color(0xFF6AF29D)
+            val c=Offset(32f,32f)
+            val line=Stroke(3.2f,cap=StrokeCap.Round,join=StrokeJoin.Round)
+            scale(size.minDimension/64f,pivot=Offset.Zero) {
+                if (face>0f) {
+                    val ink=Color(0xFFC0C9D2).copy(alpha=.82f*face)
+                    for (i in 0..3) rotate(90f*i,c) {
+                        drawPath(Path().apply {
+                            moveTo(8f,21f); lineTo(8f,15f); quadraticTo(8f,8f,15f,8f); lineTo(21f,8f)
+                        },ink,style=line)
+                    }
+                    for (x in listOf(21f,43f)) drawLine(ink,Offset(x,23f),Offset(x,28f),3f,StrokeCap.Round)
+                    drawPath(Path().apply { moveTo(32f,24f); lineTo(32f,33f); quadraticTo(32f,36f,29f,36f) },ink,style=line)
+                    drawArc(ink,35f,110f,false,Offset(21f,29f),Size(22f,17f),style=line)
+                }
+                if (orbit>0f) {
+                    val turn=(ms-245f)/455f
+                    repeat(6) { i ->
+                        val angle=turn*218f+i*31f
+                        val thin=(.21f+.59f*abs(cos(turn*5.5f+i*.64f)))
+                        val axial=thin+(1-thin)*ring
+                        rotate(angle,c) {
+                            val r=28.4f
+                            val tl=Offset(32f-r,32f-axial*r)
+                            val extent=Size(2*r,2*r*axial)
+                            drawOval(green.copy(.12f*orbit),tl,extent,style=Stroke(4.6f))
+                            drawOval(lerp(Color(0xFF1FD881),Color(0xFFABFFCF),i/5f).copy(orbit*.85f),
+                                tl,extent,style=Stroke(1.35f))
+                        }
+                    }
+                }
+                if (ring>0f) drawCircle(green.copy(ring),28.4f,c,style=line)
+                if (tick>0f) {
+                    visible.reset()
+                    check.getSegment(0f,check.length*tick,visible)
+                    drawPath(visible,green,style=Stroke(4f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+                }
             }
-            val measure = PathMeasure().apply { setPath(check,false) }
-            val drawn = Path()
-            measure.getSegment(0f,measure.length*mark.value,drawn)
-            drawPath(drawn,color,style=line)
         }
     }
 }

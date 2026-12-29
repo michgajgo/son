@@ -14,7 +14,7 @@ class ReferenceMotionTest {
     private fun shape(count: Int, style: CardStyle? = null, event: Mini? = null) =
         Morph.make(base,m,count,style!=null,event!=null,Options(),Calibration(),style ?: CardStyle.FULL,event)
 
-    @Test fun openOvershootsAtSixFramesAndSettlesByTwelve() {
+    @Test fun openMatchesTheThreeHundredMillisecondExpansion() {
         // Unit mass spring from rest, sampled at 30 fps with system animation scale 1.
         fun sample(frame: Int): Double {
             val z = IslandMotion.OPEN.damping.toDouble()
@@ -23,10 +23,10 @@ class ReferenceMotionTest {
             val t = frame/30.0
             return 1-kotlin.math.exp(-w*z*t)*(kotlin.math.cos(w*a*t)+z/a*kotlin.math.sin(w*a*t))
         }
-        assertTrue(sample(3) in 0.68..0.79)
-        assertTrue(sample(6) in 1.05..1.08)
-        assertTrue(sample(12) in 0.99..1.01)
-        assertTrue((0..30).maxOf { sample(it) } < 1.09)
+        assertTrue(sample(3) in 0.40..0.49)
+        assertTrue(sample(6) in 0.78..0.90)
+        assertTrue(sample(9) in 0.97..1.01)
+        assertTrue((0..30).maxOf { sample(it) } < 1.02)
     }
 
     @Test fun contentAndDetachmentFollowTheOutline() {
@@ -44,9 +44,9 @@ class ReferenceMotionTest {
     }
 
     @Test fun scalesCompactAndWingsOnOnePointGrid() {
-        assertEquals(342,base.box.width)
-        assertEquals(98,base.box.height)
-        assertEquals(49f,base.radius,0f)
+        assertEquals(414,base.box.width)
+        assertEquals(114,base.box.height)
+        assertEquals(57f,base.radius,0f)
         val single = shape(1).layout
         assertEquals(552,single.target.box.width)
         assertEquals(157,single.gapStart-single.target.box.left)
@@ -63,7 +63,7 @@ class ReferenceMotionTest {
             assertEquals(252,short.box.height)
             assertEquals(126f,short.radius,0f)
         }
-        assertEquals(Box(30,18,1149,498),shape(1,CardStyle.FULL).target.bounds)
+        assertEquals(Box(30,0,1149,480),shape(1,CardStyle.FULL).target.bounds)
         assertEquals(1074,shape(0,event=Mini.CHARGE).target.bounds.width)
         assertEquals(3000L,Mini.CHARGE.durationMs)
         assertTrue(Mini.UNLOCK.durationMs < Mini.SILENT.durationMs)
@@ -75,8 +75,8 @@ class ReferenceMotionTest {
         assertNotNull(triple.opposite)
         assertTrue(triple.bounds.left >= s.points(58f))
         assertTrue(triple.bounds.right <= s.points(317f))
-        assertEquals(110,triple.bubble!!.width)
-        assertEquals(110,triple.opposite!!.height)
+        assertEquals(114,triple.bubble!!.width)
+        assertEquals(114,triple.opposite!!.height)
         assertTrue(m.statusHeight >= base.box.bottom)
     }
 

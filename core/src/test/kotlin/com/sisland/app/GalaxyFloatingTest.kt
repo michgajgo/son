@@ -19,12 +19,14 @@ class GalaxyFloatingTest {
             assertEquals(expected,base.box.top)
             if (top>0 && gap>0) assertTrue(base.box.top>0)
             val card = Morph.make(base,measured,1,true,false,Options(),c)
+            assertEquals(0,card.target.main.box.top)
             val activity = Morph.make(base,measured,1,false,false,Options(),c)
             for (x in listOf(0f,.4f,.9f,1.07f,1f)) for (y in listOf(0f,.25f,.84f,1.06f,1f)) {
                 val frame = activity.at(card.target,x,y)
                 val b = frame.main.box
                 assertEquals(b,b.union(hole))
-                assertTrue(b.top >= expected)
+                assertTrue(b.top >= 0)
+                if (y==1f) assertTrue(b.top>=expected)
                 assertTrue(b.left+frame.main.radius <= hole.left && b.right-frame.main.radius >= hole.right)
             }
         }
@@ -72,7 +74,7 @@ class GalaxyFloatingTest {
 
     @Test fun durationClampsAndOnlyCountsTimeNotHeld() {
         assertEquals(4500L,Mini.NOTICE.durationMs)
-        assertEquals(3000L,Mini.SILENT.durationMs)
+        assertEquals(1720L,Mini.SILENT.durationMs)
         assertEquals(2000L,Mini.NOTICE.dwell(Options(noticeMs=1200)))
         assertEquals(8000L,Mini.LOW.dwell(Options(eventMs=9900)))
         val timer = Dwell(4500,500)
@@ -89,7 +91,7 @@ class GalaxyFloatingTest {
         assertEquals("12:05",statusTime(0,5,false))
         assertEquals("12:00",statusTime(12,0,false))
         assertEquals("00:05",statusTime(0,5,true))
-        assertFalse(Options().carrier || Options().sampleBrightness || Options().cleanStatus)
+        assertFalse(Options().carrier || Options().cleanStatus)
     }
 
     @Test fun privacyCoversTheWholeCard() {

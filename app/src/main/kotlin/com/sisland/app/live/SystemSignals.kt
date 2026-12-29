@@ -12,6 +12,11 @@ import com.sisland.app.state.*
 class SystemSignals(private val context: Context, private val life: OverlaySession, private val mini: (Pulse) -> Unit, private val charger: (Int?) -> Unit) {
     private val audio = requireNotNull(context.getSystemService(AudioManager::class.java))
     private val handler = Handler(Looper.getMainLooper())
+    private fun sound(mode: Int) = when (mode) {
+        AudioManager.RINGER_MODE_SILENT -> Mini.SILENT
+        AudioManager.RINGER_MODE_VIBRATE -> Mini.VIBRATE
+        else -> Mini.SOUND
+    }
     private var ringer = audio.ringerMode
     private var charging: Boolean? = null
     private var low: Boolean? = null
@@ -34,9 +39,9 @@ class SystemSignals(private val context: Context, private val life: OverlaySessi
                     AudioManager.RINGER_MODE_CHANGED_ACTION -> {
                         val next = audio.ringerMode
                         if (next != ringer) mini(when(next) {
-                            AudioManager.RINGER_MODE_SILENT -> Pulse(Mini.SILENT,"무음")
-                            AudioManager.RINGER_MODE_VIBRATE -> Pulse(Mini.VIBRATE,"진동")
-                            else -> Pulse(Mini.SOUND,"소리")
+                            AudioManager.RINGER_MODE_SILENT -> Pulse(Mini.SILENT,"무음",previous=sound(ringer))
+                            AudioManager.RINGER_MODE_VIBRATE -> Pulse(Mini.VIBRATE,"진동",previous=sound(ringer))
+                            else -> Pulse(Mini.SOUND,"소리",previous=sound(ringer))
                         })
                         ringer = next
                     }

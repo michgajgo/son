@@ -32,8 +32,8 @@ class CalibrationRepository(private val context: Context) {
         put("statusStrip",o.cleanStatus); put("lockStatusStrip",o.cleanLockStatus)
         put("noticeMs",o.noticeMs.bannerRange()); put("eventMs",o.eventMs.bannerRange())
         put("clock24",o.clock24); put("carrier",o.carrier); put("networkLabel",o.networkLabel)
-        put("ink",o.ink.name); put("sampleBrightness",o.sampleBrightness)
-        put("maskStatus",o.maskStatus); put("torchShortcut",o.torchShortcut); put("referenceEvents",o.referenceEvents)
+        put("ink",o.ink.name)
+        put("torchShortcut",o.torchShortcut); put("referenceEvents",o.referenceEvents)
         put("showLocked",o.showLocked); put("unlockCheck",o.unlockCheck)
         put("keyboard",o.hideKeyboard); put("secure",o.secureCapture); put("spectrum",o.spectrum)
         put("blocked", JSONArray(o.blocked)); put("allowed",JSONArray(o.allowed))
@@ -50,11 +50,11 @@ class CalibrationRepository(private val context: Context) {
             packages("blocked"), packages("allowed"),obj.optBoolean("keyboard",false),
             obj.optBoolean("secure",false),obj.optBoolean("spectrum",false),
             cleanStatus=obj.optBoolean("statusStrip",false),showLocked=obj.optBoolean("showLocked",true),
-            unlockCheck=obj.optBoolean("unlockCheck",false),cleanLockStatus=obj.optBoolean("lockStatusStrip",false),
+            unlockCheck=obj.optBoolean("unlockCheck",true),cleanLockStatus=obj.optBoolean("lockStatusStrip",false),
             noticeMs=obj.optInt("noticeMs",4500).bannerRange(),eventMs=obj.optInt("eventMs",3000).bannerRange(),
             clock24=obj.optBoolean("clock24",false),carrier=obj.optBoolean("carrier",false),
-            networkLabel=obj.optBoolean("networkLabel",true),sampleBrightness=obj.optBoolean("sampleBrightness",false),
-            maskStatus=obj.optBoolean("maskStatus",true),torchShortcut=obj.optBoolean("torchShortcut",false),
+            networkLabel=obj.optBoolean("networkLabel",true),
+            torchShortcut=obj.optBoolean("torchShortcut",false),
             referenceEvents=obj.optBoolean("referenceEvents",obj.optInt("eventMs",3000)==3000),
             ink=StatusInk.entries.firstOrNull { it.name==obj.optString("ink") } ?: StatusInk.AUTO)
     }.getOrDefault(Options())

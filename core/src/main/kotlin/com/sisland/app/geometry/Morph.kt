@@ -53,7 +53,7 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
             val h = requireNotNull(m.hole)
             val raw = LiveLayout.make(base,m,if (mini) 1 else count.coerceAtMost(1),!mini,c,opts.preset.scale,
                 split=count>1 && !mini,eventWidth=event?.widthPoints,torchOnly=torchOnly)
-            val top = s.px(c.top).coerceIn(raw.minTop,h.top)
+            val top = s.px(c.top).coerceIn(0,h.top)
             fun header(body: Pill) = maxOf(s.px(10),s.px(32)-body.box.top,h.bottom-body.box.top+s.px(4))
                 .coerceAtMost(body.box.height)
             if (event == Mini.UNLOCK_CHECK) {
@@ -72,8 +72,8 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
             if (expanded) {
                 val left = s.px(c.margin).coerceIn(0,(s.width-1)/2)
                 val height = s.px(c.cardHeight).coerceIn(1,s.height-top)
-                val body = PillBoundsCalculator.fit(s,h,raw.minTop,s.width-2*left,height,s.width/2f,top,s.px(c.corner).toFloat(),c.expandedTopPx)
-                return Morph(raw.copy(target=body),Frame(body),header(body))
+                val body = PillBoundsCalculator.fit(s,h,0,s.width-2*left,height,s.width/2f,top,s.px(c.corner).toFloat(),c.expandedTopPx)
+                return Morph(raw.copy(target=body,minTop=0),Frame(body),header(body))
             }
             val header = header(raw.target)
             if (mini || count < 2) return Morph(raw,Frame(raw.target),header)

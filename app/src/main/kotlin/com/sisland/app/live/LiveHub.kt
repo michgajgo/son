@@ -25,6 +25,8 @@ class LiveHub(
         "com.google.android.deskclock", "com.android.deskclock")
     private val phones = setOf("com.samsung.android.incallui", "com.samsung.android.dialer",
         "com.android.incallui", "com.android.phone", "com.google.android.dialer", "com.android.server.telecom")
+    private val shelf = NoticeShelf()
+    fun noticeApps(locked: Boolean) = shelf.icons(preferences(),locked)
     private val notificationKeys = mutableMapOf<String,String>()
     private val pending = mutableMapOf<String,Map<Control,PendingIntent>>()
     private val packages = mutableMapOf<String,String>()
@@ -35,9 +37,13 @@ class LiveHub(
     private var queue = ActivityQueue()
     private val frames = Choreographer.getInstance()
     private var scheduled = false
+    private var pendingBanner: Pulse? = null
     private val flush = Choreographer.FrameCallback {
         scheduled = false
+        val banner=pendingBanner
+        pendingBanner=null
         if (!life.closed) publish(queue)
+        if (!life.closed && banner!=null && !preferences().blocked(banner.notice?.pkg.orEmpty())) mini(banner)
     }
     private val music = MusicSessions(source, ComponentName(source, IslandNotificationListener::class.java),
         life, disconnected) { update("music", it) }
@@ -45,7 +51,8 @@ class LiveHub(
     fun start() {
         life.onClose {
             frames.removeFrameCallback(flush)
-            pending.clear(); packages.clear(); notificationKeys.clear(); queue = ActivityQueue()
+            pendingBanner=null
+            shelf.clear(); pending.clear(); packages.clear(); notificationKeys.clear(); queue = ActivityQueue()
         }
         try {
             source.activeNotifications?.forEach { runCatching { posted(it) } }
@@ -58,6 +65,9 @@ class LiveHub(
         val next = if (item != null) queue.put(item) else queue.remove(id)
         if (next == queue) return
         queue = next
+        schedule()
+    }
+    private fun schedule() {
         if (!scheduled) {
             scheduled = true
             frames.postFrameCallback(flush)
@@ -68,6 +78,12 @@ class LiveHub(
         update(id,if (state.on) LiveItem(id,Kind.PROGRESS,SystemClock.elapsedRealtime(),face=Face.TORCH,torch=state) else null)
     }
     fun removed(key: String) {
+        if (life.closed) return
+        if (pendingBanner?.notice?.key==key) pendingBanner=null
+        if (shelf.update(key,null,preferences())) schedule()
+        removeActivity(key)
+    }
+    private fun removeActivity(key: String) {
         val id = notificationKeys.remove(key) ?: return
         pending.remove(id)
         packages.remove(id)
@@ -93,6 +109,12 @@ class LiveHub(
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) {
             removed(sbn.key); return
         }
+        if (pendingBanner?.notice?.key==sbn.key) pendingBanner=null
+        val ordinary = !clock && !phone && !sbn.isOngoing && n.visibility != Notification.VISIBILITY_SECRET &&
+            n.category !in setOf(Notification.CATEGORY_SERVICE,Notification.CATEGORY_TRANSPORT,Notification.CATEGORY_SYSTEM)
+        val showBadge=ordinary && !n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) &&
+            n.extras.getInt(Notification.EXTRA_PROGRESS_MAX,0)<=0
+        if (shelf.update(sbn.key,pkg.takeIf { showBadge },preferences())) schedule()
         val id = notificationKeys.getOrPut(sbn.key) { "n${++nextId}" }
         if (id in queue.hidden) return
         pending.remove(id)
@@ -101,7 +123,7 @@ class LiveHub(
             phone -> callItem(sbn,id)
             else -> other(sbn,id)
         } }.getOrNull()
-        if (item == null || !ActivityPolicy.allows(pkg,item.face)) { removed(sbn.key); return }
+        if (item == null || !ActivityPolicy.allows(pkg,item.face)) { removeActivity(sbn.key); return }
         val actions = pending[id].orEmpty().toMutableMap()
         if (clock) for (a in n.actions.orEmpty()) {
             val control = CallActions.clock(a.title?.toString().orEmpty()) ?: continue
@@ -221,8 +243,9 @@ class LiveHub(
             val app = runCatching { source.packageManager.run {
                 getApplicationLabel(getApplicationInfo(pkg,0)).toString().take(32)
             } }.getOrDefault("새 알림")
-            mini(Pulse(Mini.NOTICE,title.takeUnless { it==app || it=="진행 중" }.orEmpty(),
-                notice=Notice(sbn.key,pkg,app,title,body)))
+            pendingBanner=Pulse(Mini.NOTICE,title.takeUnless { it==app || it=="진행 중" }.orEmpty(),
+                notice=Notice(sbn.key,pkg,app,title,body))
+            schedule()
         }
         return null
     }

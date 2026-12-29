@@ -191,8 +191,8 @@ class IslandController(private val app: Application) {
                         flow.value = current.copy(pulse=null)
                     }
                     change(IslandEvent.Activities(life.id, queue))
-                    render()
                 }
+                if (!life.closed) render()
             }, { current.options }, ::pulse, ::openFromTap, { if (!life.closed) stop(Reason.DISCONNECTED) })
             hub = feed
             feed.start()
@@ -401,7 +401,8 @@ class IslandController(private val app: Application) {
             val m = current.measurement ?: return
             source.host.show(pill, m, current, { if (life?.closed == false) remeasure() },
                 { if (life?.closed == false) stop(Reason.POSITION) else source.host.remove() }, interactions,
-                if (current.preview!=null || current.keyguard) emptySet() else hub?.foregroundKeys(guard?.foreground.orEmpty()).orEmpty())
+                if (current.preview!=null || current.keyguard) emptySet() else hub?.foregroundKeys(guard?.foreground.orEmpty()).orEmpty(),
+                hub?.noticeApps(current.keyguard).orEmpty())
             if (source.host.attached && !localPreview) backoff = 1000L
         } catch (_: RuntimeException) { stop(Reason.WINDOW) }
     }

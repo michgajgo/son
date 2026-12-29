@@ -1,15 +1,13 @@
 package com.sisland.app.overlay
 
 import android.accessibilityservice.AccessibilityService
-import android.app.KeyguardManager
 import android.content.*
-import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.*
 import android.os.*
 import android.telephony.*
-import android.view.Display
+import android.media.AudioManager
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -24,7 +22,10 @@ import androidx.core.content.ContextCompat
 import com.sisland.app.geometry.Frame
 import com.sisland.app.state.*
 import java.util.Calendar
-import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.core.graphics.drawable.toBitmap
+import kotlin.math.roundToInt
 import kotlin.math.min
 
 private enum class Connection { WIFI, MOBILE, OTHER }
@@ -37,38 +38,6 @@ private fun NetworkCapabilities?.connection() = when {
 
 private fun clock(clock24: Boolean) = Calendar.getInstance().run {
     statusTime(get(Calendar.HOUR_OF_DAY),get(Calendar.MINUTE),clock24)
-}
-
-// Called only with the explicit brightness option. No image crosses the callback boundary.
-private fun AccessibilityService.sampleTop(sampleY: Int,result: (Color?) -> Unit) {
-    if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return
-    runCatching {
-        takeScreenshot(Display.DEFAULT_DISPLAY,mainExecutor,object : AccessibilityService.TakeScreenshotCallback {
-            override fun onFailure(errorCode: Int) = result(null)
-            override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
-                val dark = runCatching {
-                    screenshot.hardwareBuffer.use { buffer ->
-                        val source = Bitmap.wrapHardwareBuffer(buffer,screenshot.colorSpace) ?: return@use null
-                        try {
-                            // When masking, sample below our own opaque strip, not the last frame's color.
-                            val row=if (sampleY>0) sampleY.coerceAtMost(source.height-1) else source.width/50
-                            val strip = Bitmap.createBitmap(source,source.width/10,row,source.width*8/10,1)
-                            try {
-                                val line = strip.copy(Bitmap.Config.ARGB_8888,false) ?: return@use null
-                                try {
-                                    val samples = listOf(3,7,11,15,85,89,93,97).map {
-                                        Color(line.getPixel(line.width*it/100,0)).copy(alpha=1f)
-                                    }.sortedBy { it.luminance() }
-                                    samples[4]
-                                } finally { line.recycle() }
-                            } finally { strip.recycle() }
-                        } finally { source.recycle() }
-                    }
-                }.getOrNull()
-                result(dark)
-            }
-        })
-    }.onFailure { result(null) }
 }
 
 private class Bars(val update: (Int)->Unit) : TelephonyCallback(),TelephonyCallback.SignalStrengthsListener {
@@ -88,23 +57,20 @@ private class Radio(val update: (String?)->Unit) : TelephonyCallback(),Telephony
 
 @Composable
 internal fun StatusBarOverlay(service: AccessibilityService, height: Int, options: Options, locked: Boolean,
-                              wide: Boolean, windowChange: Int, frame: () -> Frame) {
+                              wide: Boolean, noticeApps: List<String>, frame: () -> Frame) {
     val systemDark = isSystemInDarkTheme()
-    val sample = options.ink == StatusInk.AUTO && options.sampleBrightness && !locked && !options.secureCapture
-    var measured by remember(sample,options.maskStatus) { mutableStateOf<Color?>(null) }
-    LaunchedEffect(sample,windowChange,height,options.maskStatus) {
-        if (!sample) return@LaunchedEffect
-        delay(420)
-        val job = coroutineContext[ kotlinx.coroutines.Job ]
-        service.sampleTop(if (options.maskStatus) height+2 else 0) { if (job?.isCancelled != true) measured=it }
-        // Ignore late callbacks after the app changes or the overlay is removed.
-        kotlinx.coroutines.awaitCancellation()
-    }
     val dark = when (options.ink) {
-        StatusInk.AUTO -> measured?.let { it.luminance()<.18f } ?: (locked || systemDark)
+        StatusInk.AUTO -> systemDark
         StatusInk.WHITE -> true
         StatusInk.BLACK -> false
     }
+    val badges = remember(service,noticeApps) {
+        noticeApps.map { pkg -> runCatching {
+            service.packageManager.getApplicationIcon(pkg).toBitmap(48,48).asImageBitmap()
+        }.getOrNull() }
+    }
+    val audio = remember { service.getSystemService(AudioManager::class.java) }
+    var ringer by remember { mutableIntStateOf(AudioManager.RINGER_MODE_NORMAL) }
     val network = remember { service.getSystemService(ConnectivityManager::class.java) }
     val phone = remember { service.getSystemService(TelephonyManager::class.java) }
     val power = remember { service.getSystemService(PowerManager::class.java) }
@@ -119,6 +85,7 @@ internal fun StatusBarOverlay(service: AccessibilityService, height: Int, option
     DisposableEffect(service,options.clock24,options.carrier,options.networkLabel) {
         var alive = true
         fun refresh() {
+            ringer = audio?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
             time = clock(options.clock24)
             saver = power?.isPowerSaveMode==true
             carrier = if (options.carrier) runCatching { phone?.networkOperatorName.orEmpty().take(6) }.getOrDefault("") else ""
@@ -137,6 +104,7 @@ internal fun StatusBarOverlay(service: AccessibilityService, height: Int, option
         }
         val filter = IntentFilter(Intent.ACTION_TIME_TICK).apply {
             addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
             addAction(Intent.ACTION_BATTERY_CHANGED); addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }
         ContextCompat.registerReceiver(service,receiver,filter,ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -171,10 +139,6 @@ internal fun StatusBarOverlay(service: AccessibilityService, height: Int, option
     } }
     val visibility by animateFloatAsState(if (wide) 0f else 1f,spring(.82f,380f),label="상태바")
     Canvas(Modifier.fillMaxWidth().height(with(LocalDensity.current) { height.toDp() })) {
-        if (options.maskStatus) {
-            val background=measured?.takeIf { it.luminance()>.008f } ?: if (dark) Color(0xFF202025) else Color(0xFFF4F6FA)
-            drawRect(background)
-        }
         val amount=visibility.coerceIn(0f,1f)
         if (amount<=0f) return@Canvas
         val ink=(if (dark) Color.White else Color.Black).copy(alpha=amount)
@@ -191,13 +155,44 @@ internal fun StatusBarOverlay(service: AccessibilityService, height: Int, option
         translate(left/2f,y) {
             val label=if (carrier.isNotBlank() && left>92*u) "$carrier  $time" else time
             paint.textSize=17*u
-            text(label,0f,17*u*min(1f,(left-12*u)/paint.measureText(label)),ink)
+            val space = left-12*u
+            val font = 17*u*min(1f,space/paint.measureText(label))
+            paint.textSize=font
+            val length=paint.measureText(label)
+            val slots=((space-length)/(16*u)).toInt().coerceIn(0,2)
+            val count=min(slots,badges.size)
+            val start=-(length+16*u*count)/2
+            text(label,start+length/2,font,ink)
+            val edge=(13*u).roundToInt().coerceAtLeast(1)
+            for (i in 0 until count) {
+                val x=start+length+(10+16*i)*u
+                val icon=badges[i]
+                if (icon!=null) drawImage(icon,dstOffset=IntOffset((x-edge/2).roundToInt(),-edge/2),
+                    dstSize=IntSize(edge,edge),alpha=amount)
+                else drawCircle(ink,2.8f*u,Offset(x,0f))
+            }
         }
         val data=options.networkLabel && connection!=Connection.OTHER && right>71*u
-        val width=if (data) 75f else 52f
+        val quiet=ringer!=AudioManager.RINGER_MODE_NORMAL && right > (if (data) 88 else 65)*u
+        val width=(if (data) 75f else 52f) + if (quiet) 15f else 0f
         val unit=min(u,(right-10*u)/width)
-        translate(size.width-right/2f-width*unit/2f,y) {
+        translate(size.width-right/2f-width*unit/2f+(if (quiet) 15*unit else 0f),y) {
             scale(unit,unit,Offset.Zero) {
+                if (quiet) {
+                    val stroke=Stroke(1.6f,cap=StrokeCap.Round)
+                    if (ringer==AudioManager.RINGER_MODE_VIBRATE) {
+                        drawRoundRect(ink,Offset(-11f,-5f),Size(6f,10f),CornerRadius(1.4f),stroke)
+                        for (x in listOf(-14f,-2f)) drawLine(ink,Offset(x,-2.5f),Offset(x,2.5f),1.4f,StrokeCap.Round)
+                    } else {
+                        drawPath(Path().apply {
+                            moveTo(-13f,3f); lineTo(-11.7f,.7f); lineTo(-11.7f,-1.5f)
+                            cubicTo(-11.7f,-7f,-4.3f,-7f,-4.3f,-1.5f)
+                            lineTo(-4.3f,.7f); lineTo(-3f,3f); close()
+                        },ink,style=stroke)
+                        drawCircle(ink,1.2f,Offset(-8f,5.8f))
+                        drawLine(ink,Offset(-14f,-6f),Offset(-2f,6f),1.8f,StrokeCap.Round)
+                    }
+                }
                 for (i in 0..3) {
                     val h=5f+2.45f*i
                     val opacity=strength?.let { if (i<it) 1f else .25f } ?: .48f

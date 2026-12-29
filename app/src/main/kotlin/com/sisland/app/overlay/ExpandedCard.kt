@@ -2,6 +2,8 @@ package com.sisland.app.overlay
 
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -90,7 +92,14 @@ internal fun ExpandedCard(item: LiveItem,header: Int,actions: Interactions) {
                 Stagger(20) {
                     TorchIcon(true,38.dp)
                     Text("손전등",Modifier.weight(1f),fontSize=18.sp,fontWeight=FontWeight.Bold,color=Color.White)
-                    FilledTonalButton(onClick={ perform(Control.CANCEL) }) { Text("끄기") }
+                    Canvas(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF272729))
+                        .semantics { contentDescription="손전등 끄기" }
+                        .clickable(role=Role.Button) { perform(Control.CANCEL) }.padding(9.dp)) {
+                        val line=2.2.dp.toPx()
+                        drawArc(Color.White,-52f,284f,false,Offset(line,line),Size(size.width-2*line,size.height-2*line),
+                            style=Stroke(line,cap=StrokeCap.Round))
+                        drawLine(Color.White,Offset(center.x,0f),Offset(center.x,center.y),line,StrokeCap.Round)
+                    }
                     ActionIcon(null,36.dp) { actions.expand(null) }
                 }
                 if (lamp.maximum>1) Stagger(50) {
@@ -113,9 +122,17 @@ internal fun ExpandedCard(item: LiveItem,header: Int,actions: Interactions) {
             val diameter = if (small) 32.dp else 36.dp
             Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.SpaceEvenly,horizontalAlignment=Alignment.CenterHorizontally) {
                 Stagger(20) {
-                    if (track!=null) CoverArt(item,if (small) 32 else 40)
-                    Text(title(item),Modifier.weight(1f),fontWeight=FontWeight.Bold,color=Color.White,
-                        maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=if (small) 14.sp else 17.sp)
+                    AnimatedContent(item,Modifier.weight(1f),contentKey={ it.track?.title ?: it.key },
+                        transitionSpec={
+                            (fadeIn(tween(240,60))+slideInVertically(tween(300)) { it/3 }) togetherWith
+                                (fadeOut(tween(155))+slideOutVertically(tween(175)) { -it/3 })
+                        },label="곡 변경") { shown ->
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            if (shown.track!=null) CoverArt(shown,if (small) 32 else 40)
+                            Text(title(shown),Modifier.weight(1f),fontWeight=FontWeight.Bold,color=Color.White,
+                                maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=if (small) 14.sp else 17.sp)
+                        }
+                    }
                     if (small && track==null) Readout(item,14)
                     if (Control.OPEN in item.controls) ActionIcon(Control.OPEN,diameter) { perform(Control.OPEN) }
                     ActionIcon(null,diameter) {

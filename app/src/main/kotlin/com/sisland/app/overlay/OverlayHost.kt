@@ -45,7 +45,7 @@ internal data class Scene(
     val sensitivity: Int, val secure: Boolean, val passive: Boolean, val spectrum: Boolean,
     val barHeight: Int, val options: Options, val locked: Boolean, val previewing: Boolean,
     val pulseExpanded: Boolean, val pulseClosing: Boolean, val surfaceBounds: Box, val inApp: Set<String>,
-    val shortcutEnabled: Boolean
+    val pages: List<String>, val noticeApps: List<String>, val shortcutEnabled: Boolean
 ) {
     val idleTorch = shortcutEnabled && items.isEmpty() && pulse==null && !options.transparent && !passive
     val touch = acceptsTouch(passive,items.isNotEmpty(),pulse) || idleTorch
@@ -62,8 +62,6 @@ class Interactions(val perform: (String,Control,Long) -> Boolean, val expand: (S
                    val hide: (String) -> Unit, val event: (Pulse,PulseAction) -> Unit = { _,_ -> })
 
 class OverlayHost(private val service: IslandAccessibilityService) {
-    private var windowChange by mutableIntStateOf(0)
-    fun backgroundChanged() { if (scene?.options?.sampleBrightness == true) windowChange++ }
     private val manager by lazy { requireNotNull(service.getSystemService(WindowManager::class.java)) }
     private var view: ComposeView? = null
     private var owner: WindowOwner? = null
@@ -99,7 +97,7 @@ class OverlayHost(private val service: IslandAccessibilityService) {
     }
 
     fun show(base: Pill, measurement: Measurement, state: IslandState, insetsChanged: () -> Unit,
-             misplaced: () -> Unit, actions: Interactions, inApp: Set<String>) {
+             misplaced: () -> Unit, actions: Interactions, inApp: Set<String>, noticeApps: List<String>) {
         if (!DeviceGate.supported()) return remove()
         val queue = when {
             state.preview == Preview.IDLE -> ActivityQueue()
@@ -120,6 +118,8 @@ class OverlayHost(private val service: IslandAccessibilityService) {
         val next = Scene(morph,items,expanded,pulse,state.options.sensitivity,state.options.secureCapture,
             passive || (pulse!=null && state.pulseClosing),state.options.spectrum && !passive,bar,state.options,
             state.keyguard,state.preview!=null,noticeCard,pulse!=null && state.pulseClosing,measurement.viewport(state.calibration),inApp,
+            if (expanded!=null && !passive) queue.pages(false,inApp).map { it.key } else emptyList(),
+            if (strip && !passive) noticeApps else emptyList(),
             state.options.torchShortcut && state.torch.available && service.checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED)
         if (scene == next && attached) return
         val before = scene
@@ -208,19 +208,14 @@ class OverlayHost(private val service: IslandAccessibilityService) {
                         update(root,sweep,from)
                         progress = 0f
                         val spec = if (torchTransition) tween<Float>(
-                            if (current.torchCompact) 600 else 560,easing=CubicBezierEasing(.2f,.6f,.28f,1f))
+                            if (current.torchCompact) 410 else 370,easing=CubicBezierEasing(.2f,.6f,.28f,1f))
                             else spring<Float>(motion.damping,motion.stiffness,visibilityThreshold=.002f)
-                        val curve = TargetBasedAnimation(spec,Float.VectorConverter,0f,1f)
-                        val lag = if (motion == IslandMotion.CLOSE) 0L else IslandMotion.VERTICAL_LAG_MS*1_000_000L
-                        val end = curve.durationNanos+lag
-                        Animatable(0f).animateTo(1f,tween((end/1_000_000L).toInt().coerceAtLeast(1),easing=LinearEasing)) {
+                        // One spring drives the outline, clipping, content and touch region.
+                        Animatable(0f).animateTo(1f,spec) {
                             if (view === root && scene?.morph == layout) {
-                                val time = (end*value).toLong()
-                                val x = curve.getValueFromNanos(time)
-                                val y = curve.getValueFromNanos((time-lag).coerceAtLeast(0L))
-                                progress = y
-                                if (leaving != null && IslandMotion.exitAlpha(y) == 0f) expandedScene = null
-                                val frame = layout.at(from,x,y)
+                                progress = value
+                                if (leaving != null && IslandMotion.exitAlpha(value) == 0f) expandedScene = null
+                                val frame = layout.at(from,value)
                                 if (drawn != frame) update(root,sweep,frame)
                             }
                         }
@@ -240,7 +235,7 @@ class OverlayHost(private val service: IslandAccessibilityService) {
             Container(Modifier.fillMaxSize()) {
                 if (current.barHeight > 0) {
                     StatusBarOverlay(service,current.barHeight,current.options,current.locked,
-                        current.wide && current.morph.target.bounds.top < current.barHeight,windowChange) { drawn ?: first }
+                        current.wide && current.morph.target.bounds.top < current.barHeight,current.noticeApps) { drawn ?: first }
                 }
                 Container(Modifier.fillMaxSize().drawWithContent {
                     if (!current.showPill) return@drawWithContent

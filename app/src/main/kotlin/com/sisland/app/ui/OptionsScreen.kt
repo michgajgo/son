@@ -79,18 +79,12 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
     Group("상태바와 잠금화면") {
         OptionSwitch("iOS 상태바 오버레이",o.cleanStatus) { controller.options(o.copy(cleanStatus=it)) }
         if (o.cleanStatus || (o.showLocked && o.cleanLockStatus)) {
-            OptionSwitch("접근성으로 삼성 상태바 가리기",o.maskStatus) { controller.options(o.copy(maskStatus=it)) }
-            Detail(if (o.maskStatus) "삼성 시계와 아이콘 위에 배경을 깔고 새 상태바를 그려요. 알약 양옆은 그대로 쓸어내릴 수 있어요."
-                else "투명 배경으로 표시해요. 원래 상태바와 겹쳐 보일 수 있어요.")
+            Detail("배경은 항상 투명해요. 잠금 해제 시 시계 옆에 최근 알림 아이콘을 두 개까지 표시해요. 삼성 시계와 겹치면 이 옵션을 꺼 주세요.")
             OptionSwitch("24시간제",o.clock24) { controller.options(o.copy(clock24=it)) }
             OptionSwitch("통신사 이름 표시",o.carrier) { controller.options(o.copy(carrier=it)) }
             OptionSwitch("Wi-Fi·모바일 데이터 표시",o.networkLabel) { controller.options(o.copy(networkLabel=it)) }
             Text("시간과 아이콘 색상",fontWeight=FontWeight.SemiBold)
-            Choices(listOf("자동","흰색","검정"),o.ink.ordinal) { controller.options(o.copy(ink=StatusInk.entries[it])) }
-            if (o.ink==StatusInk.AUTO && o.cleanStatus) {
-                OptionSwitch("상단 밝기에 맞춰 반전",o.sampleBrightness) { controller.options(o.copy(sampleBrightness=it)) }
-                Detail("켜면 화면이 바뀔 때 접근성 화면 캡처로 상단 배경색과 밝기를 읽고 이미지를 즉시 버려요. 저장하거나 전송하지 않아요. 끄거나 캡처할 수 없을 때는 시스템 테마를 따라요.")
-            }
+            Choices(listOf("시스템 테마","흰색","검정"),o.ink.ordinal) { controller.options(o.copy(ink=StatusInk.entries[it])) }
         }
         OptionSwitch("잠금화면에 표시",o.showLocked) { controller.options(o.copy(showLocked=it)) }
         Detail("잠금 중에는 활동과 충전 상태만 보여요. 제목·앨범아트·버튼은 숨겨요.")
@@ -99,7 +93,7 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
                 controller.options(o.copy(cleanLockStatus=it))
             }
             Text("잠금 해제 효과",fontWeight=FontWeight.SemiBold)
-            Choices(listOf("자물쇠","초록 체크"),if (o.unlockCheck) 1 else 0) {
+            Choices(listOf("자물쇠","얼굴 윤곽과 체크"),if (o.unlockCheck) 1 else 0) {
                 controller.options(o.copy(unlockCheck=it==1))
             }
             Detail("휴대폰 잠금이 풀릴 때만 표시해요. 다른 앱의 인증 결과는 읽지 않아요.")
@@ -109,7 +103,7 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
         OptionSwitch("일반 알림 배너",o.banners) {controller.options(o.copy(banners=it))}
         DurationSlider("알림 표시 시간",o.noticeMs) { controller.options(o.copy(noticeMs=it)) }
         DurationSlider("충전·소리 등 미니 이벤트",o.eventMs) { controller.options(o.copy(eventMs=it,referenceEvents=false)) }
-        OptionSwitch("손전등 켜짐·꺼짐은 약 2초 표시",o.referenceEvents) { controller.options(o.copy(referenceEvents=it)) }
+        OptionSwitch("손전등·소리 모드는 약 2초 표시",o.referenceEvents) { controller.options(o.copy(referenceEvents=it)) }
         Detail("알림을 누르면 앱이 열리고, 길게 누르면 카드가 펼쳐져요. 누르거나 펼쳐 둔 동안에는 사라지지 않아요. 위나 양옆으로 밀어 닫으세요.")
         OptionSwitch("알림 내용 숨기기",o.hideText) {controller.options(o.copy(hideText=it))}
         Detail("끄면 공개 알림의 제목과 펼친 카드의 본문을 볼 수 있어요. 비공개 내용과 인증번호는 숨겨요.")
@@ -134,7 +128,7 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
         Text("스와이프 감도  ${sensitivity.roundToInt()}%",color=Blue)
         Slider(sensitivity,{sensitivity=it},Modifier.semanticsLabel("스와이프 감도"),valueRange=60f..160f,steps=9,
             onValueChangeFinished={controller.options(o.copy(sensitivity=sensitivity.roundToInt()))})
-        Detail("탭하면 앱을 열고, 길게 누르면 카드를 펼쳐요. 좌우로 밀면 해당 활동 표시만 숨겨요. 위로 밀거나 바깥을 누르면 카드를 닫아요.")
+        Detail("알약을 누르면 앱이 열리고, 길게 누르거나 아래로 밀면 펼쳐져요. 접힌 알약을 옆으로 밀면 표시만 숨겨요. 활동이 여러 개면 펼친 카드를 옆으로 넘길 수 있어요. 위로 밀거나 버튼 없는 곳을 누르면 접혀요.")
     }
     Group("개인정보와 화면 보호") {
         OptionSwitch("키보드를 열면 숨기기",o.hideKeyboard) {controller.options(o.copy(hideKeyboard=it))}

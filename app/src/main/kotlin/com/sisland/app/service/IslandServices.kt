@@ -22,7 +22,6 @@ class IslandAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || event.windowChanges == AccessibilityEvent.WINDOWS_CHANGE_BOUNDS) return
         island.windowEvent(event.eventType,event.packageName?.toString())
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) host.backgroundChanged()
     }
     override fun onInterrupt() = Unit
     override fun onUnbind(intent: Intent?): Boolean {

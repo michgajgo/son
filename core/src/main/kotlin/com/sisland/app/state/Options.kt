@@ -6,7 +6,7 @@ enum class Mini { CHARGE, LOW, HEADSET, SILENT, VIBRATE, SOUND, RECORD, SCREEN, 
 // No generated toString(): transient text must never enter a diagnostic dump.
 class Notice(val key: String, val pkg: String, val app: String, val title: String, val body: String)
 class Pulse(val type: Mini, val caption: String, val level: Int? = null, val elapsedSec: Long? = null,
-            val notice: Notice? = null)
+            val notice: Notice? = null, val previous: Mini? = null)
 enum class StatusInk { AUTO, WHITE, BLACK }
 data class Options(val preset: Preset = Preset.NORMAL, val side: Side = Side.RIGHT,
     val sensitivity: Int = 100, val hideText: Boolean = true, val banners: Boolean = true,
@@ -14,10 +14,9 @@ data class Options(val preset: Preset = Preset.NORMAL, val side: Side = Side.RIG
     val blocked: Set<String> = emptySet(), val allowed: Set<String> = emptySet(),
     val hideKeyboard: Boolean = false, val secureCapture: Boolean = false,
     val spectrum: Boolean = false, val cleanStatus: Boolean = false, val showLocked: Boolean = true,
-    val unlockCheck: Boolean = false, val cleanLockStatus: Boolean = false,
+    val unlockCheck: Boolean = true, val cleanLockStatus: Boolean = false,
     val noticeMs: Int = 4500, val eventMs: Int = 3000, val clock24: Boolean = false,
     val carrier: Boolean = false, val networkLabel: Boolean = true, val ink: StatusInk = StatusInk.AUTO,
-    val sampleBrightness: Boolean = false, val maskStatus: Boolean = true,
     val torchShortcut: Boolean = false, val referenceEvents: Boolean = true) {
     fun useStatusStrip(locked: Boolean) = if (locked) showLocked && cleanLockStatus else cleanStatus
 

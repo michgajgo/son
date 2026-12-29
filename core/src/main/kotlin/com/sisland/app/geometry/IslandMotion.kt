@@ -2,12 +2,11 @@ package com.sisland.app.geometry
 
 /** Spring parameters for the visible part of the transition, not banner dwell time. */
 enum class IslandMotion(val damping: Float, val stiffness: Float) {
-    OPEN(.65f, 380f),
-    CLOSE(.80f, 460f),
-    COMPACT(.66f, 410f);
+    OPEN(.82f, 185f),
+    CLOSE(.81f, 205f),
+    COMPACT(.80f, 210f);
 
     companion object {
-        const val VERTICAL_LAG_MS = 25L
         fun exitAlpha(progress: Float) = (1f-progress/.52f).coerceIn(0f,1f)
         fun enterAlpha(progress: Float) = ((progress-.30f)/.66f).coerceIn(0f,1f)
 

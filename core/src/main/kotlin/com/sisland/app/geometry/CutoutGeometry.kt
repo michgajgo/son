@@ -92,14 +92,23 @@ object PillBoundsCalculator {
         return Pill(Box(left,y,left+w,y+h),r,manualTop>=0)
     }
 
+    // 945 px Galaxy capture: idle 332 × 91, banner 500 × 91, top 24.
+    // Align both outlines on the same baseline while keeping the physical camera covered.
+    const val HEIGHT_PT = 38f
+    fun preferredTop(s: Screen, lens: Box, height: Int, offset: Int): Int =
+        max(s.points(10f),(lens.centerY-height/2f).roundToInt()) + offset
+
     fun calculate(m: Measurement, calibration: Calibration, scale: Float = 1f): Pill? {
         val h = m.hole ?: return null
         val s = m.screen
         if (!s.portrait || !h.inside(s)) return null
         val c = calibration.safe()
-        val w = (s.points(114f) * scale * c.width/100f).roundToInt()
-        val height = max(h.height,(s.points(32.5f) * scale * c.height/100f).roundToInt())
-        return fit(s,h,s.px(c.floatingTopGap),w,height,h.centerX+c.x,
-            (h.centerY+c.y-height/2f).roundToInt(),height*c.round/200f,c.idleTopPx)
+        val cx = h.centerX+c.x
+        val available = 2f*min(cx,s.width-cx)
+        val w = (s.points(138f) * scale * c.width/100f).roundToInt()
+            .coerceAtMost(max(h.width,available.roundToInt()))
+        val height = max(h.height,(s.points(HEIGHT_PT) * scale * c.height/100f).roundToInt())
+        return fit(s,h,s.px(c.floatingTopGap),w,height,cx,
+            preferredTop(s,h,height,c.y),height*c.round/200f,c.idleTopPx)
     }
 }

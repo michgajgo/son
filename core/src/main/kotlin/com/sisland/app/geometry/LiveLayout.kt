@@ -18,7 +18,7 @@ data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, v
         val radius = (from.radius + (target.radius - from.radius) * fraction)
             .coerceIn(0f,min(w,h)/2f)
         val manual = if (from.manualY || target.manualY) y.coerceAtLeast(0) else -1
-        return PillBoundsCalculator.fit(screen,lens,minTop,w,h,a.centerX+(b.centerX-a.centerX)*fraction,y,radius,manual)
+        return PillBoundsCalculator.fit(screen,lens,min(minTop,a.top),w,h,a.centerX+(b.centerX-a.centerX)*fraction,y,radius,manual)
     }
 
     companion object {
@@ -42,9 +42,9 @@ data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, v
             }
             val desired = if (eventWidth != null) s.points(eventWidth).toFloat() else
                 (end-start + (s.points(reference)-(end-start)).coerceAtLeast(0)*(c.wings/100f)) * scale * c.activeWidth/100f
-            val height = max(h.height,(s.points(36.67f) * scale * c.activeHeight/100f).roundToInt())
+            val height = max(h.height,(s.points(PillBoundsCalculator.HEIGHT_PT) * scale * c.activeHeight/100f).roundToInt())
             val body = PillBoundsCalculator.fit(s,h,gap,desired.roundToInt(),height,h.centerX+c.x,
-                (h.centerY+c.activeY-height/2f).roundToInt(),height*c.round/200f,c.activeTopPx)
+                PillBoundsCalculator.preferredTop(s,h,height,c.activeY),height*c.round/200f,c.activeTopPx)
             val w = body.box.width
             val x = body.box.left
             val wing = min(w/2, s.points(when {

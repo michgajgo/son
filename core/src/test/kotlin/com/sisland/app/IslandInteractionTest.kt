@@ -86,10 +86,10 @@ class IslandInteractionTest {
         assertEquals("",q.presented(true,setOf("music")).first().track!!.title)
     }
 
-    @Test fun statusMaskStaysWithTransparentIdleButNotOnHiddenScreens() {
+    @Test fun statusIconsStayWithTransparentIdleButNotOnHiddenScreens() {
         val state=IslandState(phase=Phase.RUNNING,measurement=m,userEnabled=true,
             options=Options(transparent=true,cleanStatus=true))
-        assertTrue(state.options.maskStatus && state.visible)
+        assertTrue(state.visible)
         assertFalse(state.copy(reason=Reason.PROTECTED).visible)
         assertFalse(state.copy(reason=Reason.FULLSCREEN).visible)
         assertFalse(state.copy(keyguard=true).visible)

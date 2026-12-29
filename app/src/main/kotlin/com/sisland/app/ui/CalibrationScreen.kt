@@ -179,11 +179,16 @@ fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () ->
             else "카메라에 자동 정렬 중이에요. 세로 위치를 바꾸면 지정한 높이에 고정돼요.")
         HorizontalDivider(Modifier.padding(vertical=14.dp))
         if (mode == Preview.EXPANDED) {
+            if (!shape.manualY) control("카드 상단 여백",c.top,0..24,"dp") { c.copy(top=it) }
             control("좌우 여백",c.margin,0..40,"dp") { c.copy(margin=it) }
             control("카드 높이",c.cardHeight,120..280,"dp") { c.copy(cardHeight=it) }
             control("모서리 반경",c.corner,20..52,"dp") { c.copy(corner=it) }
         } else {
-            if (!shape.manualY) control("자동 정렬 최소 여백",c.floatingTopGap,0..20,"dp") { c.copy(floatingTopGap=it) }
+            if (!shape.manualY) {
+                control("자동 정렬 최소 여백",c.floatingTopGap,0..20,"dp") { c.copy(floatingTopGap=it) }
+                if (mode==Preview.ACTIVE) control("세로 위치 보정",c.activeY,-80..80,"px") { c.copy(activeY=it) }
+                else control("세로 위치 보정",c.y,-80..80,"px") { c.copy(y=it) }
+            }
             if (mode == Preview.ACTIVE) {
                 control("활동 너비",c.activeWidth,40..260,"%") { c.copy(activeWidth=it) }
                 control("활동 높이",c.activeHeight,40..260,"%") { c.copy(activeHeight=it) }
