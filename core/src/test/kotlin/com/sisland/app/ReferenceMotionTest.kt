@@ -14,6 +14,35 @@ class ReferenceMotionTest {
     private fun shape(count: Int, style: CardStyle? = null, event: Mini? = null) =
         Morph.make(base,m,count,style!=null,event!=null,Options(),Calibration(),style ?: CardStyle.FULL,event)
 
+    @Test fun referenceSpringTakesAboutNineVideoFramesToReachTheCard() {
+        // Unit mass spring from rest, sampled at 30 fps with system animation scale 1.
+        fun sample(frame: Int): Double {
+            val z = IslandMotion.OPEN.damping.toDouble()
+            val w = kotlin.math.sqrt(IslandMotion.OPEN.stiffness.toDouble())
+            val a = kotlin.math.sqrt(1-z*z)
+            val t = frame/30.0
+            return 1-kotlin.math.exp(-w*z*t)*(kotlin.math.cos(w*a*t)+z/a*kotlin.math.sin(w*a*t))
+        }
+        assertTrue(sample(3) in 0.35..0.55)
+        assertTrue(sample(6) in 0.78..0.90)
+        assertTrue(sample(9) in 0.97..1.01)
+        assertTrue((0..30).maxOf { sample(it) } < 1.02)
+    }
+
+    @Test fun contentAndDetachmentFollowTheOutline() {
+        assertEquals(1f,IslandMotion.exitAlpha(0f),0f)
+        assertEquals(0f,IslandMotion.exitAlpha(.55f),0f)
+        assertEquals(0f,IslandMotion.enterAlpha(.25f),0f)
+        assertEquals(1f,IslandMotion.enterAlpha(1f),0f)
+        val single = shape(1).target
+        val split = shape(2)
+        assertNull(split.at(single,.3f).bubble)
+        val emerging = split.at(single,.7f).bubble!!
+        assertTrue(emerging.width in 1 until split.target.bubble!!.width)
+        assertEquals(split.target,split.at(single,1f))
+        assertEquals(emerging,shape(1).at(split.at(single,.7f),0f).bubble)
+    }
+
     @Test fun scalesCompactAndWingsOnOnePointGrid() {
         assertEquals(378,base.box.width)
         assertEquals(110,base.box.height)

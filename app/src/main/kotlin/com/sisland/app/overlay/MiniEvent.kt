@@ -24,7 +24,7 @@ internal fun LockMark(open: Boolean) {
     val phase = remember { Animatable(0f) }
     LaunchedEffect(open) {
         if (open) delay(120)
-        phase.animateTo(if (open) 1f else 0f,spring(.71f,390f))
+        phase.animateTo(if (open) 1f else 0f,spring(.8f,210f))
     }
     Canvas(Modifier.size(18.dp)) {
         scale(size.minDimension/24f,pivot=Offset.Zero) {
@@ -50,7 +50,7 @@ private fun Caption(text: String, color: Color) {
 @Composable
 internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
     val progress = remember(pulse) { Animatable(0f) }
-    LaunchedEffect(pulse) { progress.animateTo(1f,spring(.73f,395f)) }
+    LaunchedEffect(pulse) { progress.animateTo(1f,spring(.82f,180f)) }
     val type = pulse.type
     val color = when(type) {
         Mini.LOW,Mini.SILENT,Mini.SCREEN,Mini.RECORD,Mini.SAVED -> coral
@@ -162,7 +162,7 @@ internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
             when {
                 power && level != null -> {
                     var rolled by remember(pulse) { mutableIntStateOf(0) }
-                    LaunchedEffect(pulse) { delay(48); rolled=level }
+                    LaunchedEffect(pulse) { delay(95); rolled=level }
                     Number("$rolled%",color,14)
                     Canvas(Modifier.size(25.dp,13.dp)) {
                         val d = size.width*.91f

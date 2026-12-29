@@ -131,20 +131,26 @@ class OverlayHost(private val service: IslandAccessibilityService) {
             val layout = current.morph
             val window = viewport ?: return@setContent
             var expandedScene by remember { mutableStateOf(current.takeIf { it.expanded != null }) }
-            val leaving = expandedScene?.takeIf { current.expanded == null && !current.passive }
+            val leaving = expandedScene?.takeIf { current.expanded == null && !current.locked && it.previewing == current.previewing }
             SideEffect { if (current.expanded != null) expandedScene = current }
-            val opacity = remember { Animatable(1f) }
+            // Set the first content frame before LaunchedEffect runs, including a quick reversal.
+            var progress by remember(layout,current.previewing,current.locked) {
+                mutableFloatStateOf(if (drawn == layout.target || (current.previewing && leaving == null &&
+                    expandedScene?.expanded?.key == current.expanded?.key)) 1f else 0f)
+            }
+            val inactive = remember { Interactions({ _,_,_ -> false }, {}, {}) }
             var previousMode by remember { mutableStateOf(current.expanded?.key to current.items.size) }
             LaunchedEffect(layout,current.previewing,current.locked) {
                 val from = drawn ?: return@LaunchedEffect
                 resizing = from != layout.target
                 verification?.let { root.removeCallbacks(it) }
                 try {
-                    opacity.snapTo(1f)
-                    if (leaving != null) {
-                        opacity.animateTo(0f,tween(88))
+                    val motion = when {
+                        leaving != null -> IslandMotion.CLOSE
+                        current.wide -> IslandMotion.OPEN
+                        else -> IslandMotion.COMPACT
                     }
-                    if (current.expanded == null) expandedScene = null
+                    if (leaving == null && current.expanded == null) expandedScene = null
                     val mode = current.expanded?.key to current.items.size
                     val changingMode = previousMode != mode
                     previousMode = mode
@@ -153,15 +159,20 @@ class OverlayHost(private val service: IslandAccessibilityService) {
                         // The output and input paths share the same interpolated geometry.
                         val sweep = measurement.viewport()
                         update(root,sweep,from)
-                        val spring = spring<Float>(if (current.wide) .74f else .72f,if (current.wide) 380f else 410f)
+                        progress = 0f
+                        val spring = spring<Float>(motion.damping,motion.stiffness)
                         Animatable(0f,visibilityThreshold=.002f).animateTo(1f,spring) {
                             if (view === root && scene?.morph == layout) {
+                                progress = value
+                                if (leaving != null && IslandMotion.exitAlpha(value) == 0f) expandedScene = null
                                 val frame = layout.at(from,value)
                                 if (drawn != frame) update(root,sweep,frame)
                             }
                         }
                     }
                     if (view === root && scene?.morph == layout) {
+                        progress = 1f
+                        if (current.expanded == null) expandedScene = null
                         update(root,measurement.viewport(),layout.target)
                         verify(root,layout.target,misplaced)
                     }
@@ -177,12 +188,13 @@ class OverlayHost(private val service: IslandAccessibilityService) {
                     drawIsland(drawn ?: first,window,outline)
                     clipPath(outline.asComposePath()) { this@drawWithContent.drawContent() }
                 }) {
-                    MorphContent(leaving ?: current,window,{ drawn ?: first },actions) {
+                    MorphContent(leaving?.copy(passive=true) ?: current,window,{ drawn ?: first },
+                        if (leaving == null) actions else inactive) {
                         val frame = drawn ?: first
                         val ratio = frame.main.box.height.toFloat()/layout.target.main.box.height
                         when {
-                            leaving != null -> opacity.value
-                            current.expanded != null -> ((ratio-.47f)/.5f).coerceIn(0f,1f)
+                            leaving != null -> IslandMotion.exitAlpha(progress)
+                            current.expanded != null -> IslandMotion.enterAlpha(progress)
                             ratio > 1.1f -> ((1.9f-ratio)/.8f).coerceIn(0f,1f)
                             else -> 1f
                         }

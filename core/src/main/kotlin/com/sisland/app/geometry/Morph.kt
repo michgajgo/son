@@ -22,7 +22,6 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
         if (value == 1f) return target
         val body = layout.between(from.main,value)
         val f = value.coerceIn(0f,1f)
-        fun mix(x: Int,y: Int) = (x + (y-x)*f).roundToInt()
         fun dock(main: Box, bubble: Box): Box {
             val inset = min(main.width,main.height)/2
             val x = if (bubble.centerX > main.centerX) main.right - inset else main.left + inset
@@ -31,6 +30,8 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
         }
         fun blend(old: Box?, next: Box?): Box? {
             if (old == null && next == null) return null
+            val phase = if (old == null) IslandMotion.detach(f) else f
+            fun mix(x: Int,y: Int) = (x + (y-x)*phase).roundToInt()
             val a = old ?: dock(from.main.box,requireNotNull(next))
             val b = next ?: dock(target.main.box,a)
             return Box(mix(a.left,b.left),mix(a.top,b.top),mix(a.right,b.right),mix(a.bottom,b.bottom))

@@ -90,11 +90,11 @@ internal fun DrawScope.drawIsland(frame: Frame,window: Bounds,cache: android.gra
 @Composable
 internal fun Stagger(wait: Long,content: @Composable RowScope.() -> Unit) {
     val phase = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { delay(wait); phase.animateTo(1f,spring(.71f,410f)) }
+    LaunchedEffect(Unit) { delay(wait+24); phase.animateTo(1f,spring(.82f,235f)) }
     Row(Modifier.graphicsLayer {
         alpha = phase.value.coerceIn(0f,1f)
         if (android.os.Build.VERSION.SDK_INT >= 31) {
-            val blur = (1f-alpha)*2.4.dp.toPx()
+            val blur = (1f-alpha)*3.2.dp.toPx()
             renderEffect = if (blur > .6f) BlurEffect(blur,blur) else null
         }
         scaleX = .85f+phase.value*.15f
@@ -114,7 +114,7 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
     val exit = remember(ids,scene.expanded?.key) { Animatable(0f) }
     LaunchedEffect(dismiss) {
         val (key,_) = dismiss ?: return@LaunchedEffect
-        exit.animateTo(1f,spring(.72f,440f,visibilityThreshold=.08f))
+        exit.animateTo(1f,spring(.79f,240f,visibilityThreshold=.05f))
         actions.hide(key)
         dismiss = null
         exit.snapTo(0f)
@@ -203,6 +203,10 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                         val direction = dismiss?.takeIf { it.first == id }?.second ?: 0f
                         val progress = if (direction == 0f) 0f else exit.value.coerceIn(0f,1f)
                         alpha = if (b == null) 0f else opacity().coerceIn(0f,1f)*(1-progress)
+                        if (scene.expanded != null && android.os.Build.VERSION.SDK_INT >= 31) {
+                            val blur = (1f-alpha)*3.dp.toPx()
+                            renderEffect = if (blur > .6f && alpha > 0f) BlurEffect(blur,blur) else null
+                        } else renderEffect = null
                         if (b != null) {
                             transformOrigin = TransformOrigin.Center
                             translationX = b.centerX-window.left-bounds.width/2f+shift+direction*progress*22.dp.toPx()
@@ -236,7 +240,7 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
             val item = scene.items.getOrNull(index) ?: return
             if (box == null) return
             Slot(index,box,item.key) {
-                key(item.key,item.face) { Stagger(45L*index) { Badge(item,scene.spectrum) } }
+                key(item.key,item.face) { Stagger(105L+35L*(index-1)) { Badge(item,scene.spectrum) } }
             }
         }
         Bubble(1,target.bubble)

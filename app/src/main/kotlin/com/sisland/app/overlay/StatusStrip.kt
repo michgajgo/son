@@ -97,7 +97,7 @@ internal fun StatusStrip(height: Int, centerY: Float, wide: Boolean, locked: Boo
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium",Typeface.NORMAL)
     } }
-    val visibility by animateFloatAsState(if (wide) 0f else 1f,spring(.74f,430f),label="상태 표시")
+    val visibility by animateFloatAsState(if (wide) 0f else 1f,spring(.82f,220f),label="상태 표시")
     Canvas(Modifier.fillMaxWidth().height(with(LocalDensity.current){height.toDp()})) {
         drawRect(bg,size=Size(size.width,height.toFloat()))
         val amount = visibility.coerceIn(0f,1f)
