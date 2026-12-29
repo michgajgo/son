@@ -2,7 +2,7 @@ package com.sisland.app.geometry
 
 import kotlin.math.*
 
-/** The camera stays in a reserved gap, including during spring overshoot. */
+/** The gap is in display coordinates and never moves with manual calibration. */
 data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, val gapEnd: Int) {
     fun between(from: Pill, fraction: Float): Pill {
         if (fraction == 1f) return target
@@ -19,22 +19,22 @@ data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, v
     }
 
     companion object {
-        fun make(base: Pill, m: Measurement, count: Int, interactive: Boolean): LiveLayout {
-            val h = requireNotNull(m.hole)
+        fun make(base: Pill, m: Measurement, count: Int, interactive: Boolean,
+                 calibration: Calibration = Calibration(), scale: Float = 1f): LiveLayout {
             val s = m.screen
-            val dp = s.density / 160f
-            val pad = (dp*4).roundToInt()
-            val start = max(0,h.left-pad)
-            val end = min(s.width,h.right+pad)
+            val h = requireNotNull(m.hole)
+            val c = calibration.safe()
+            val pad = s.px(3)
+            val start = (h.left-pad).coerceIn(0,s.width)
+            val end = (h.right+pad).coerceIn(start,s.width)
             if (count == 0) return LiveLayout(base,s,start,end)
-            val b = base.box
-            val side = when (count) { 1 -> 104; 2 -> 126; else -> 151 }
-            val span = (side * dp).roundToInt()
-            val w = max(b.width,end-start+span*2).coerceAtMost(s.width)
-            val height = maxOf(b.height,h.height,((if (interactive) 42 else 36) * dp).roundToInt()).coerceAtMost(s.height)
-            val x = (b.centerX-w/2f).roundToInt().coerceIn(0,s.width-w)
-            val y = (b.centerY-height/2f).roundToInt().coerceIn(0,s.height-height)
-            val r = (base.radius / (min(b.width,b.height)*.5f)) * min(w,height)*.5f
+            val wing = if (!interactive) 74 else if (count == 1) 56 else 88
+            val desired = (end-start + 2*s.px(wing)*(c.wings/100f)) * scale * c.width/100f
+            val w = desired.roundToInt().coerceIn(1,s.width)
+            val height = (s.px(36) * scale * c.height/100f).roundToInt().coerceIn(1,s.height)
+            val x = (h.centerX+c.x-w/2f).roundToInt().coerceIn(0,s.width-w)
+            val y = (h.centerY+c.y-height/2f).roundToInt().coerceIn(0,s.height-height)
+            val r = min(w,height)*(c.round/200f)
             return LiveLayout(Pill(Box(x,y,x+w,y+height),r),s,start,end)
         }
     }

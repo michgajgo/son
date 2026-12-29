@@ -13,13 +13,15 @@ class Track(val title: String, val playing: Boolean, val art: Artwork?, val dura
 data class LiveItem(val key: String, val kind: Kind, val started: Long, val remainingSec: Int? = null,
                     val face: Face? = null, val clock: ClockReading? = null,
                     val controls: Set<Control> = emptySet(), val track: Track? = null,
-                    val label: String = "", val percent: Int? = null, val richProgress: Boolean = false)
+                    val distance: String? = null, val percent: Int? = null, val richProgress: Boolean = false,
+                    val durationSec: Long? = null, val navigation: Boolean = false)
 enum class Mode { Idle, Single, DualRich, Triple, Expanded }
 
 data class ActivityQueue(
     val ordered: List<LiveItem> = emptyList(),
     val offset: Int = 0,
-    val expanded: String? = null
+    val expanded: String? = null,
+    val hidden: Set<String> = emptySet()
 ) {
     val mode: Mode get() = when {
         expanded != null -> Mode.Expanded
@@ -31,6 +33,7 @@ data class ActivityQueue(
     val visible: List<LiveItem> get() = ActivitySelector.select(ordered, offset)
 
     fun put(item: LiveItem): ActivityQueue {
+        if (item.key in hidden) return this
         val previous = ordered.find { it.key == item.key }
         val next = if (previous == null) ordered + item else ordered.map {
             if (it.key == item.key) item.copy(started = it.started) else it
@@ -38,9 +41,17 @@ data class ActivityQueue(
         val sorted = next.sortedWith(compareBy<LiveItem> { it.kind }.thenBy { it.started })
         return copy(ordered = sorted, offset = if (previous?.kind == item.kind) offset else 0)
     }
-    fun remove(key: String) = if (ordered.none { it.key == key }) this else ActivityQueue(
-        ordered.filterNot { it.key == key }, expanded = expanded?.takeUnless { it == key }
-    )
+    fun remove(key: String) = when {
+        key in hidden -> copy(hidden = hidden - key)
+        ordered.none { it.key == key } -> this
+        else -> copy(ordered = ordered.filterNot { it.key == key }, offset = 0,
+            expanded = expanded?.takeUnless { it == key })
+    }
+
+    // Keep a tombstone only until the source notification/session really ends.
+    fun hide(key: String) = if (ordered.any { it.key == key })
+        remove(key).copy(hidden = hidden + key) else this
+
     fun expand(key: String?) = copy(expanded = key?.takeIf { id -> visible.any { it.key == id } })
     fun swipe(step: Int): ActivityQueue {
         if (ordered.size < 2) return this

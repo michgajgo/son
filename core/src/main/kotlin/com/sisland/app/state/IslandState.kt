@@ -6,6 +6,7 @@ import com.sisland.app.geometry.*
 data class Permissions(val accessibility: Boolean = false, val notifications: Boolean = false) {
     val granted get() = accessibility && notifications
 }
+enum class Preview { IDLE, ACTIVE, EXPANDED }
 enum class Phase { UNSUPPORTED, OFF, STARTING, RUNNING }
 enum class Reason { PERMISSION, DISCONNECTED, TIMEOUT, POSITION, WINDOW, LOCKED, LANDSCAPE, MEASURING, NO_CUTOUT, PROTECTED, FULLSCREEN, KEYBOARD }
 
@@ -17,15 +18,18 @@ data class IslandState(
     val queue: ActivityQueue = ActivityQueue(), val loaded: Boolean = false,
     val onboarded: Boolean = false, val saveFailed: Boolean = false,
     val options: Options = Options(), val pulse: Pulse? = null, val hasBackup: Boolean = false,
-    val restarted: Boolean = false, val drift: Int = 0
+    val restarted: Boolean = false, val drift: Int = 0,
+    val userEnabled: Boolean = false, val preview: Preview? = null, val keyguard: Boolean = false
 ) {
     val active get() = phase == Phase.STARTING || phase == Phase.RUNNING
+    val shouldRestore get() = userEnabled && loaded && phase == Phase.OFF && permissions.granted && accessibilityReady
     val connected get() = accessibilityReady && listenerReady
     val visible get() = phase == Phase.RUNNING && reason == null && measurement?.hole != null &&
-        (!options.transparent || queue.ordered.isNotEmpty() || pulse != null)
+        (preview != null || !options.transparent || queue.ordered.isNotEmpty() || pulse != null)
 }
 
 sealed interface IslandEvent {
+    data class UserSwitch(val enabled: Boolean) : IslandEvent
     data object Enable : IslandEvent
     data class Stop(val reason: Reason? = null) : IslandEvent
     data class Access(val permissions: Permissions, val service: Boolean, val listener: Boolean) : IslandEvent
@@ -39,12 +43,14 @@ object IslandReducer {
     fun apply(s: IslandState, e: IslandEvent): IslandState {
         if (s.phase == Phase.UNSUPPORTED) return s
         return when (e) {
+            is IslandEvent.UserSwitch -> if (e.enabled) s.copy(userEnabled = true)
+                else apply(s.copy(userEnabled = false), IslandEvent.Stop())
             IslandEvent.Enable -> when {
                 s.active -> s
                 !s.permissions.granted -> s.copy(reason = Reason.PERMISSION)
                 else -> s.copy(phase = Phase.STARTING, session = s.session + 1, reason = null)
             }
-            is IslandEvent.Stop -> s.copy(phase = Phase.OFF, reason = e.reason, pulse = null, drift = 0,
+            is IslandEvent.Stop -> s.copy(phase = Phase.OFF, reason = e.reason, pulse = null, drift = 0, preview = null, keyguard = false,
                 session = if (s.active) s.session + 1 else s.session, queue = ActivityQueue())
             is IslandEvent.Access -> {
                 val next = s.copy(permissions = e.permissions, accessibilityReady = e.service,

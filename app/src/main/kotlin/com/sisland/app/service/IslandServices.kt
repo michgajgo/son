@@ -46,3 +46,9 @@ class IslandNotificationListener : NotificationListenerService() {
         super.onDestroy()
     }
 }
+
+class BootReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: android.content.Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) context.island.refresh()
+    }
+}

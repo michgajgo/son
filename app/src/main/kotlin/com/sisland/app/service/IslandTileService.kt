@@ -23,7 +23,7 @@ class IslandTileService : TileService() {
                     qsTile?.apply {
                         state = when {
                             !DeviceGate.supported() -> Tile.STATE_UNAVAILABLE
-                            s.phase == Phase.RUNNING -> Tile.STATE_ACTIVE
+                            s.userEnabled -> Tile.STATE_ACTIVE
                             else -> Tile.STATE_INACTIVE
                         }
                         subtitle = when {
@@ -44,7 +44,7 @@ class IslandTileService : TileService() {
     override fun onDestroy() { job?.cancel(); super.onDestroy() }
     override fun onClick() {
         super.onClick()
-        if (island.state.value.active) { island.stop(); return }
+        if (island.state.value.userEnabled) { island.stop(); return }
         if (isLocked) unlockAndRun { startOrRecover() } else startOrRecover()
     }
     @Suppress("DEPRECATION")

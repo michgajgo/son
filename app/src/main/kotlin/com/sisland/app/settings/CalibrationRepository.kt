@@ -16,6 +16,11 @@ data class Saved(val onboarded: Boolean,val profiles: Map<String,Calibration>,va
 enum class Maintenance { BACKUP, RESTORE, RESET }
 
 class CalibrationRepository(private val context: Context) {
+    private val switches = context.getSharedPreferences("island_switches", Context.MODE_PRIVATE)
+    var userEnabled: Boolean
+        get() = switches.getBoolean("userEnabled",false)
+        set(value) { switches.edit().putBoolean("userEnabled",value).apply() }
+
     private val onboarding = booleanPreferencesKey("onboarded")
     private val options = stringPreferencesKey("options")
     private val backup = stringPreferencesKey("backup")
@@ -23,6 +28,7 @@ class CalibrationRepository(private val context: Context) {
         put("preset",o.preset.name); put("side",o.side.name); put("sense",o.sensitivity)
         put("hide",o.hideText); put("banners",o.banners); put("transparent",o.transparent)
         put("drift",o.drift); put("fullscreen",o.fullscreen)
+        put("keyboard",o.hideKeyboard); put("secure",o.secureCapture); put("spectrum",o.spectrum)
         put("blocked", JSONArray(o.blocked)); put("allowed",JSONArray(o.allowed))
     }.toString()
     private fun decode(json: String?): Options = runCatching {
@@ -34,18 +40,15 @@ class CalibrationRepository(private val context: Context) {
         Options(Preset.valueOf(obj.optString("preset","NORMAL")), Side.valueOf(obj.optString("side","RIGHT")),
             obj.optInt("sense",100).coerceIn(60,160),obj.optBoolean("hide",true),obj.optBoolean("banners",true),
             obj.optBoolean("transparent",false),obj.optBoolean("drift",true),obj.optBoolean("fullscreen",true),
-            packages("blocked"), packages("allowed"))
+            packages("blocked"), packages("allowed"),obj.optBoolean("keyboard",false),
+            obj.optBoolean("secure",false),obj.optBoolean("spectrum",false))
     }.getOrDefault(Options())
     suspend fun read(): Saved {
         val prefs = context.profiles.data.first()
         val values = mutableMapOf<String, Calibration>()
         for ((key, raw) in prefs.asMap()) {
             if (!key.name.startsWith("profile_") || raw !is String) continue
-            val tokens = raw.split(',')
-            if (tokens.size != 5) continue
-            val parts = tokens.mapNotNull { it.toIntOrNull() }
-            if (parts.size == 5) values[key.name.removePrefix("profile_")] =
-                Calibration(parts[0], parts[1], parts[2], parts[3], parts[4]).safe()
+            Calibration.decode(raw)?.let { values[key.name.removePrefix("profile_")] = it }
         }
         return Saved(prefs[onboarding] ?: false,values,decode(prefs[options]),prefs[backup]!=null)
     }
@@ -54,7 +57,7 @@ class CalibrationRepository(private val context: Context) {
             prefs[options] = encode(config)
             if (done) prefs[onboarding] = true
             for ((profile, c) in changed) {
-                prefs[stringPreferencesKey("profile_$profile")] = listOf(c.x,c.y,c.width,c.height,c.round).joinToString(",")
+                prefs[stringPreferencesKey("profile_$profile")] = c.safe().encode()
             }
         }
     }

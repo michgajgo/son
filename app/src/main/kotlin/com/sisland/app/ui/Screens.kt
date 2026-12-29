@@ -58,7 +58,7 @@ fun OnboardingScreen(s: IslandState, unrestricted: Boolean, launchSettings: (Des
         modifier = Modifier.fillMaxWidth())
     Column(Modifier.fillMaxWidth().background(Color.White, Panel).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PermissionStep("1. 접근성 서비스", "설치된 앱에서 S 아일랜드를 켜세요. 앱 이름과 창 종류로 키보드·보안 앱에서 알약을 숨겨요. 화면 글자나 입력값은 조회하지 않아요.",
+        PermissionStep("1. 접근성 서비스", "설치된 앱에서 S 아일랜드를 켜세요. 앱 이름과 창 종류로 보안 앱에서 알약을 숨겨요. 화면 글자나 입력값은 조회하지 않아요.",
             p.accessibility, "접근성 설정") { launchSettings(Destination.ACCESS) }
         HorizontalDivider()
         PermissionStep("2. 알림 접근", "음악과 통화, 시계, 진행률을 표시하고 일반 알림은 기본적으로 내용 없이 알려요. 알림·음악 정보를 저장하거나 외부로 보내지 않아요.",
@@ -87,10 +87,10 @@ private fun PermissionStep(title: String, description: String, allowed: Boolean,
 }
 
 private fun description(s: IslandState) = when {
-    !s.permissions.granted -> "필수 권한이 없어 꺼져 있어요. 권한을 복구한 뒤 다시 켜 주세요."
+    !s.permissions.granted -> "필수 권한이 없어 표시할 수 없어요. 권한을 확인해 주세요."
     s.phase == Phase.STARTING -> "접근성과 알림 서비스를 연결하고 있어요."
     else -> when (s.reason) {
-        Reason.DISCONNECTED, Reason.TIMEOUT -> "서비스 연결이 끊겼어요. 권한을 확인한 뒤 다시 켜 주세요."
+        Reason.DISCONNECTED, Reason.TIMEOUT -> "서비스에 다시 연결하고 있어요."
         Reason.POSITION -> "카메라 위치를 맞출 수 없어요. 세로 화면에서 다시 측정해 주세요."
         Reason.WINDOW -> "알약을 표시할 수 없어요. 접근성 서비스를 확인해 주세요."
         Reason.LOCKED -> "화면 잠금을 풀면 다시 표시해요."
@@ -101,7 +101,7 @@ private fun description(s: IslandState) = when {
         Reason.MEASURING -> "카메라 위치를 측정하고 있어요."
         Reason.NO_CUTOUT -> "카메라 영역이 확인되지 않아 숨겼어요. 세로 화면에서 다시 측정해 주세요."
         else -> when {
-            s.visible && s.queue.visible.isNotEmpty() -> "활동 ${s.queue.visible.size}개를 표시하고 있어요. 길게 눌러 펼치고 좌우로 밀어 전환하세요."
+            s.visible && s.queue.visible.isNotEmpty() -> "활동 ${s.queue.visible.size}개를 표시하고 있어요. 길게 눌러 펼치고 좌우로 밀어 표시만 숨기세요."
             s.active && s.options.transparent -> "활동을 기다리는 동안에는 알약을 숨겨요."
             s.visible -> "실시간 활동을 기다리고 있어요. 빈 알약은 터치를 가로채지 않아요."
             else -> "켜면 전면 카메라 주위에 음악과 전화, 시계 활동이 나타나요."
@@ -120,9 +120,10 @@ fun HomeScreen(s: IslandState, controller: IslandController, setup: () -> Unit, 
                 s.phase == Phase.STARTING -> "연결 중"
                 s.visible -> "표시 중"
                 s.active -> "일시 숨김"
+                s.userEnabled -> "연결 대기"
                 else -> "꺼짐"
             }, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 23.sp)
-            Switch(checked = s.active, onCheckedChange = { enabled ->
+            Switch(checked = s.userEnabled, onCheckedChange = { enabled ->
                 if (!enabled) controller.stop() else if (!s.permissions.granted) setup() else controller.start()
             }, modifier = Modifier.semanticsLabel("아일랜드 켜기 또는 끄기"))
         }

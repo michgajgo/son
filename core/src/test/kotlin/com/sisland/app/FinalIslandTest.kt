@@ -41,20 +41,20 @@ class FinalIslandTest {
         }
     }
     @Test fun smallScreenFallsBackInsteadOfClipping() {
-        val narrow=m.copy(screen=screen.copy(width=720),hole=Box(330,6,390,66))
+        val narrow=m.copy(screen=screen.copy(width=480),hole=Box(210,6,270,66))
         val layout=Morph.make(PillBoundsCalculator.calculate(narrow,Calibration())!!,narrow,3,false,false,Options())
         assertNull(layout.target.bubble)
-        assertTrue(layout.target.bounds.right<=720)
+        assertTrue(layout.target.bounds.right<=480)
     }
     @Test fun defaultPrivacyDoesNotReadTitle() {
         assertTrue(Options().hideText)
-        assertEquals("앱 · 새 알림",Privacy.banner("example",true,true,"앱"){error("unexpected read")})
-        assertEquals("새 알림",Privacy.banner("test.bank",false,true,"앱"){error("unexpected read")})
-        assertEquals("앱 · 새 알림",Privacy.banner("example",false,false,"앱"){error("unexpected read")})
+        assertEquals("",Privacy.banner("example",true,true){error("unexpected read")})
+        assertEquals("",Privacy.banner("test.bank",false,true){error("unexpected read")})
+        assertEquals("",Privacy.banner("example",false,false){error("unexpected read")})
     }
     @Test fun publicTitleNeverExposesNumericCode() {
-        assertEquals("앱 · 새 알림",Privacy.banner("example",false,true,"앱"){"인증 123456"})
-        assertEquals("앱 · 일정 변경",Privacy.banner("example",false,true,"앱"){"일정 변경"})
+        assertEquals("",Privacy.banner("example",false,true){"인증 123456"})
+        assertEquals("일정 변경",Privacy.banner("example",false,true){"일정 변경"})
     }
     @Test fun appOverridesAndExplicitBlockPrecedence() {
         val pkg="com.example.password"

@@ -31,6 +31,7 @@ import com.sisland.app.overlay.DisplayMeasurement
 import com.sisland.app.service.IslandNotificationListener
 import com.sisland.app.service.IslandTileService
 import com.sisland.app.state.Phase
+import com.sisland.app.state.Preview
 
 class MainActivity : ComponentActivity() {
     private var unrestricted by mutableStateOf(false)
@@ -47,7 +48,12 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Paper,
                 onBackground = Ink, surface = Color.White, onSurface = Ink)) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
-                    Box(Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+                    val reserve = if (page == "calibrate" && s.accessibilityReady) when (s.preview) {
+                        Preview.EXPANDED -> 304.dp
+                        Preview.ACTIVE, Preview.IDLE -> 92.dp
+                        else -> 0.dp
+                    } else 0.dp
+                    Box(Modifier.safeDrawingPadding().padding(top=reserve), contentAlignment = Alignment.TopCenter) {
                         key(page, initial, s.phase == Phase.UNSUPPORTED) {
                             Column(Modifier.widthIn(max = 580.dp).fillMaxWidth()
                                 .verticalScroll(rememberScrollState()).padding(22.dp),

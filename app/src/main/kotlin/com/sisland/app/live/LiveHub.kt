@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.os.SystemClock
 import android.os.Build
+import android.view.Choreographer
 import android.service.notification.StatusBarNotification
 import com.sisland.app.activity.*
 import com.sisland.app.service.IslandNotificationListener
@@ -29,16 +30,25 @@ class LiveHub(
     private var bootstrapping = true
     private var lastBanner = 0L
     private var nextId = 0L
+    private var lastAction: Pair<String,Control>? = null
+    private var lastActionTime = 0L
     private var queue = ActivityQueue()
+    private val frames = Choreographer.getInstance()
+    private var scheduled = false
+    private val flush = Choreographer.FrameCallback {
+        scheduled = false
+        if (!life.closed) publish(queue)
+    }
     private val music = MusicSessions(source, ComponentName(source, IslandNotificationListener::class.java),
         life, disconnected) { update("music", it) }
 
     fun start() {
         life.onClose {
+            frames.removeFrameCallback(flush)
             pending.clear(); packages.clear(); notificationKeys.clear(); queue = ActivityQueue()
         }
         try {
-            source.activeNotifications?.forEach(::posted)
+            source.activeNotifications?.forEach { runCatching { posted(it) } }
             bootstrapping = false
             if (!life.closed) music.start()
         } catch (_: SecurityException) { disconnected() }
@@ -46,7 +56,12 @@ class LiveHub(
     private fun update(id: String, item: LiveItem?) {
         if (life.closed) return
         val next = if (item != null) queue.put(item) else queue.remove(id)
-        if (next != queue) { queue = next; publish(next) }
+        if (next == queue) return
+        queue = next
+        if (!scheduled) {
+            scheduled = true
+            frames.postFrameCallback(flush)
+        }
     }
     fun removed(key: String) {
         val id = notificationKeys.remove(key) ?: return
@@ -57,19 +72,32 @@ class LiveHub(
     fun posted(sbn: StatusBarNotification) {
         if (life.closed) return
         val n = sbn.notification
-        val clock = sbn.packageName in clocks
-        val phone = n.category == Notification.CATEGORY_CALL || sbn.packageName in phones
+        val pkg = sbn.packageName
+        if (ActivityPolicy.excluded(pkg) || preferences().blocked(pkg)) {
+            removed(sbn.key)
+            return
+        }
+        val system = pkg == ActivityPolicy.SYSTEM_UI
+        val phone = n.category == Notification.CATEGORY_CALL || pkg in phones
+        val clock = pkg in clocks || (system && !phone && sbn.isOngoing && (
+            n.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN) ||
+            n.category == "stopwatch" || n.channelId.orEmpty().lowercase().let {
+                "timer" in it || "stopwatch" in it
+            } || n.extras.getCharSequence(Notification.EXTRA_TITLE)?.take(80)?.toString()?.lowercase()?.let {
+                "타이머" in it || "스톱워치" in it || "timer" in it || "stopwatch" in it
+            } == true))
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) {
             removed(sbn.key); return
         }
         val id = notificationKeys.getOrPut(sbn.key) { "n${++nextId}" }
+        if (id in queue.hidden) return
         pending.remove(id)
         val item = runCatching { when {
             clock -> clockItem(sbn,id)
             phone -> callItem(sbn,id)
             else -> other(sbn,id)
         } }.getOrNull()
-        if (item == null) { removed(sbn.key); return }
+        if (item == null || !ActivityPolicy.allows(pkg,item.face)) { removed(sbn.key); return }
         val actions = pending[id].orEmpty().toMutableMap()
         if (clock) for (a in n.actions.orEmpty()) {
             val control = CallActions.clock(a.title?.toString().orEmpty()) ?: continue
@@ -79,7 +107,9 @@ class LiveHub(
         n.contentIntent?.takeIf { it.creatorPackage == sbn.packageName }?.let { actions[Control.OPEN] = it }
         pending[id] = actions
         packages[id] = sbn.packageName
-        val canOpen = Control.OPEN in actions || source.packageManager.getLaunchIntentForPackage(sbn.packageName) != null
+        val canOpen = Control.OPEN in actions || runCatching {
+            source.packageManager.getLaunchIntentForPackage(pkg) != null
+        }.getOrDefault(false)
         update(id,item.copy(controls = if (canOpen) actions.keys + Control.OPEN else actions.keys.toSet()))
     }
 
@@ -90,10 +120,6 @@ class LiveHub(
         val now = SystemClock.elapsedRealtime()
         val options = preferences()
         val sensitive = Privacy.sensitive(pkg) || options.blocked(pkg)
-        fun appLabel() = runCatching {
-            val pm = source.packageManager
-            pm.getApplicationLabel(pm.getApplicationInfo(pkg,0)).take(22).toString()
-        }.getOrDefault("앱")
         if (!sensitive && sbn.isOngoing && (pkg == "android" || pkg.startsWith("com.android.") ||
                 pkg.startsWith("com.samsung.") || pkg.startsWith("com.sec.") || pkg == "com.google.android.apps.recorder")) {
             val hints = "${n.channelId} ${e.getCharSequence(Notification.EXTRA_TITLE)?.take(80)}".lowercase()
@@ -104,12 +130,11 @@ class LiveHub(
                 else -> null
             }
             if (mode != null) {
-                val label = when(mode) { Mini.SCREEN -> "화면 녹화 중"; Mini.HOTSPOT -> "핫스팟 켜짐"; else -> "음성 녹음 중" }
-                if (!bootstrapping && id !in packages) mini(Pulse(mode,label))
-                return LiveItem(id,Kind.PROGRESS,now,face = Face.valueOf(mode.name),label = label)
+                if (!bootstrapping && id !in packages) mini(Pulse(mode,""))
+                return LiveItem(id,Kind.PROGRESS,now,face = Face.valueOf(mode.name))
             }
         }
-        if (sensitive) return null
+        if (sensitive || pkg == ActivityPolicy.SYSTEM_UI) return null
         var value = e.getInt(Notification.EXTRA_PROGRESS,-1)
         var max = e.getInt(Notification.EXTRA_PROGRESS_MAX)
         var indefinite = e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)
@@ -124,8 +149,16 @@ class LiveHub(
         }
         val ongoing = sbn.isOngoing && (n.category == Notification.CATEGORY_NAVIGATION || pkg in setOf(
             "com.sampleapp", "com.coupang.mobile.eats", "net.daum.android.map", "com.nhn.android.nmap", "com.android.providers.downloads"))
+        if (!indefinite && max > 0 && value >= max) {
+            if (!bootstrapping && queue.ordered.any { it.key == id && it.face == Face.PROGRESS })
+                mini(Pulse(Mini.COMPLETE,""))
+            return null
+        }
         if (rich || indefinite || (max > 0 && value in 0 until max) || ongoing) {
-            return LiveItem(id,Kind.PROGRESS,now,face = Face.PROGRESS,label = appLabel(),
+            val navigation = n.category == Notification.CATEGORY_NAVIGATION || pkg == "net.daum.android.map" || pkg == "com.nhn.android.nmap"
+            val distance = if (!navigation) null else listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT)
+                .firstNotNullOfOrNull { field -> ActivityPolicy.distance(e.getCharSequence(field)?.take(96)?.toString().orEmpty()) }
+            return LiveItem(id,Kind.PROGRESS,now,face = Face.PROGRESS,distance = distance,navigation = navigation,
                 percent = if (indefinite) null else Privacy.progress(value,max),richProgress = rich)
         }
         if (!bootstrapping && options.banners && id !in packages && !sbn.isOngoing &&
@@ -133,7 +166,7 @@ class LiveHub(
             now - lastBanner > 1800 && System.currentTimeMillis() - sbn.postTime < 5000 &&
             n.visibility != Notification.VISIBILITY_SECRET) {
             lastBanner = now
-            val description = Privacy.banner(pkg,options.hideText,n.visibility == Notification.VISIBILITY_PUBLIC,appLabel()) {
+            val description = Privacy.banner(pkg,options.hideText,n.visibility == Notification.VISIBILITY_PUBLIC) {
                 e.getCharSequence(Notification.EXTRA_TITLE)?.take(48)?.toString().orEmpty()
             }
             mini(Pulse(Mini.NOTICE,description))
@@ -192,17 +225,29 @@ class LiveHub(
         val seconds = if (face == Face.ALARM) null else LiveClock.parseSeconds(text) ?: LiveClock.parseSeconds(title)
         val time = if (face == Face.ALARM) null else LiveClock.reading(face == Face.TIMER, paused,
             System.currentTimeMillis(),now, n.`when`.takeIf { chrono },seconds,sbn.postTime)
-        return LiveItem(id,Kind.TIMER,now,face = face,clock = time)
+        val duration = if (face == Face.TIMER && time != null) {
+            val previous = queue.ordered.firstOrNull { it.key == id }?.durationSec ?: 0L
+            maxOf(previous,time.seconds(now),1L)
+        } else null
+        return LiveItem(id,Kind.TIMER,now,face = face,clock = time,durationSec = duration)
     }
 
-    fun swipe(step: Int) {
-        if (!life.closed) { queue = queue.swipe(step); publish(queue) }
+    fun hide(key: String) {
+        if (life.closed) return
+        queue = queue.hide(key)
+        pending.remove(key)
+        packages.remove(key)
+        publish(queue)
     }
     fun expand(key: String?) {
         if (!life.closed) { queue = queue.expand(key); publish(queue) }
     }
     fun perform(id: String, control: Control, value: Long = 0): Boolean {
         if (life.closed || queue.ordered.none { it.key == id && control in it.controls }) return false
+        val now = SystemClock.elapsedRealtime()
+        if (control != Control.SEEK && lastAction == (id to control) && now-lastActionTime < 240) return false
+        lastAction = id to control
+        lastActionTime = now
         if (id == "music") return music.perform(control,value)
         val action = pending[id]?.get(control)
         return runCatching {

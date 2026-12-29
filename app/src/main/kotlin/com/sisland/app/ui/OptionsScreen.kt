@@ -58,6 +58,9 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
     val context=LocalContext.current
     var nearby by remember { mutableStateOf(bluetooth(context)) }
     val permit=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { nearby=it }
+    val audioAccess = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        controller.options(controller.state.value.options.copy(spectrum=granted))
+    }
     var confirm by remember { mutableStateOf<Maintenance?>(null) }
     Top("표시와 개인정보",back)
     Group("알약 크기") {
@@ -71,9 +74,16 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
         Text("스와이프 감도  ${sensitivity.roundToInt()}%",color=Blue)
         Slider(sensitivity,{sensitivity=it},Modifier.semanticsLabel("스와이프 감도"),valueRange=60f..160f,steps=9,
             onValueChangeFinished={controller.options(o.copy(sensitivity=sensitivity.roundToInt()))})
-        Detail("탭하면 앱을 열고, 길게 누르면 카드를 펼쳐요. 좌우로 활동을 바꾸고 위로 밀거나 바깥을 눌러 닫으세요.")
+        Detail("탭하면 앱을 열고, 길게 누르면 카드를 펼쳐요. 좌우로 밀면 해당 활동 표시만 숨겨요. 위로 밀거나 바깥을 누르면 카드를 닫아요.")
     }
     Group("개인정보와 화면 보호") {
+        OptionSwitch("키보드를 열면 숨기기",o.hideKeyboard) {controller.options(o.copy(hideKeyboard=it))}
+        OptionSwitch("스크린샷과 화면 녹화에서 숨기기",o.secureCapture) {controller.options(o.copy(secureCapture=it))}
+        OptionSwitch("재생 소리에 맞춘 실시간 파형",o.spectrum) { enabled ->
+            if (enabled) audioAccess.launch(Manifest.permission.RECORD_AUDIO)
+            else controller.options(o.copy(spectrum=false))
+        }
+        Detail("Android는 출력 소리의 주파수 분석에도 마이크 권한을 요구해요. 녹음하거나 저장하지 않아요. 허용하지 않으면 재생 상태에 맞춰 움직여요.")
         OptionSwitch("일반 알림 배너",o.banners) {controller.options(o.copy(banners=it))}
         OptionSwitch("알림 내용 숨기기",o.hideText) {controller.options(o.copy(hideText=it))}
         Detail("숨기기를 꺼도 공개 알림의 짧은 제목만 허용해요. 민감 앱과 인증번호는 표시하지 않아요.")
@@ -85,6 +95,17 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
             OutlinedButton(onClick={permit.launch(Manifest.permission.BLUETOOTH_CONNECT)}) { Text("주변 기기 허용 · 선택") }
             Detail("지원하는 이어폰의 배터리 신호를 받으려면 허용 후 아일랜드를 껐다 켜세요.")
         } else Detail("주변 기기 허용됨 · 배터리 신호를 보내는 이어폰만 잔량을 표시해요.")
+    }
+    Group("백그라운드 실행") {
+        Detail("앱 정보에서 배터리 → 제한 없음을 선택하세요. One UI 버전에 따라 메뉴 위치가 달라요.")
+        OutlinedButton(onClick={
+            val uri = android.net.Uri.parse("package:${context.packageName}")
+            val battery = Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL",uri)
+                .putExtra(Intent.EXTRA_PACKAGE_NAME,context.packageName)
+            runCatching { context.startActivity(battery) }.recoverCatching {
+                context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,uri))
+            }
+        }) { Text("삼성 배터리 제한 없음 설정") }
     }
     Group("설정 백업") {
         Detail(if(s.hasBackup) "이 기기에 저장된 백업 1개가 있어요. 초기화해도 백업은 남아요." else "화면별 보정값과 표시 옵션을 이 기기에 한 벌 보관해요.")

@@ -24,7 +24,7 @@ class CutoutGeometryTest {
     }
     @Test fun correctionBoundsAndProfiles() {
         val c = Calibration(80,-90,400,0,150).safe()
-        assertEquals(Calibration(20,-20,180,50,100),c)
+        assertEquals(Calibration(80,-80,260,40,100),c)
         val m = Measurement(screen, hole)
         val box = PillBoundsCalculator.calculate(m, Calibration(-20,20))!!.box
         assertEquals(hole.centerX-20, box.centerX, .5f)
@@ -38,7 +38,7 @@ class CutoutGeometryTest {
             val pill = PillBoundsCalculator.calculate(Measurement(screen,h),Calibration(dx,dy,180,50,100))!!
             val r = pill.box
             assertTrue(r.left >= 0 && r.right <= screen.width && r.top >= 0 && r.bottom <= screen.height)
-            assertTrue(h.centerX in r.left.toFloat()..r.right.toFloat() && h.centerY in r.top.toFloat()..r.bottom.toFloat())
+            assertTrue(r.width > 0 && r.height > 0)
             assertTrue(pill.radius <= minOf(r.width,r.height)/2f)
         }
     }

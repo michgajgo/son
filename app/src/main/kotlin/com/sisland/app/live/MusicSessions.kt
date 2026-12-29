@@ -86,7 +86,8 @@ class MusicSessions(private val context: Context, private val component: Compone
         }
         fun stop() { runCatching { controller.unregisterCallback(this) } }
     }
-    private fun sync(list: List<MediaController>) {
+    private fun sync(controllers: List<MediaController>) {
+        val list = controllers.filter { ActivityPolicy.allows(it.packageName, Face.MUSIC) }
         val tokens = list.map { it.sessionToken }.toSet()
         (sessions.keys - tokens).forEach { sessions.remove(it)?.stop() }
         for (controller in list) {
@@ -103,6 +104,7 @@ class MusicSessions(private val context: Context, private val component: Compone
     }
     private fun select(p: Player?) {
         if (p === selected) { if (p != null) emit(p); return }
+        if (selected != null && p != null) publish(null)
         selected?.title = "음악"
         selected = p; artJob?.cancel(); cover = null; last = null
         if (p == null) publish(null) else metadataChanged(p.controller.metadata)

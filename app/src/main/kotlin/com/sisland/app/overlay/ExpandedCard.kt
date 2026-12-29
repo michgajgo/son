@@ -4,83 +4,145 @@ import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.sisland.app.activity.*
 import kotlinx.coroutines.delay
 
-private val accent = Color(0xFFC1BAFF)
 private val labels = mapOf(Control.PLAY to "재생",Control.PAUSE to "일시정지",Control.PREVIOUS to "이전",
     Control.NEXT to "다음",Control.ANSWER to "받기",Control.DECLINE to "거절",Control.END to "종료",
-    Control.SPEAKER to "스피커",Control.MUTE to "음소거",Control.CANCEL to "취소",Control.RESUME to "재개")
+    Control.SPEAKER to "스피커",Control.MUTE to "음소거",Control.CANCEL to "취소",Control.RESUME to "재개",Control.OPEN to "앱 열기")
+
+private fun title(item: LiveItem) = item.track?.title ?: when (item.face) {
+    Face.INCOMING -> "수신 전화"
+    Face.CALL -> "통화"
+    Face.TIMER -> "타이머"
+    Face.STOPWATCH -> "스톱워치"
+    Face.ALARM -> "알람"
+    Face.RECORD -> "음성 녹음"
+    Face.SCREEN -> "화면 녹화"
+    Face.HOTSPOT -> "핫스팟"
+    else -> if (item.navigation) "길안내" else "진행률"
+}
 
 @Composable
 internal fun ExpandedCard(item: LiveItem,header: Int,actions: Interactions) {
     val view = LocalView.current
     val track = item.track
+    val controls = listOf(Control.PREVIOUS,Control.PLAY,Control.PAUSE,Control.NEXT,Control.ANSWER,
+        Control.RESUME,Control.SPEAKER,Control.MUTE,Control.DECLINE,Control.END,Control.CANCEL).filter { it in item.controls }
     fun perform(command: Control, value: Long = 0) {
         if (actions.perform(item.key,command,value)) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
     }
-    MaterialTheme(colorScheme = darkColorScheme(primary = accent)) {
-        Column(Modifier.fillMaxSize().padding(horizontal=18.dp).padding(top=with(LocalDensity.current){header.toDp()},bottom=13.dp),
-            verticalArrangement=Arrangement.SpaceEvenly) {
-            Stagger(15) {
-                if (track!=null) CoverArt(item,false)
-                Text(track?.title ?: name(item),Modifier.weight(1f),fontWeight=FontWeight.Bold,color=Color.White,
-                    maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=17.sp)
-                if (Control.OPEN in item.controls) TextButton(onClick={perform(Control.OPEN)}) { Text("앱 열기") }
-                TextButton(onClick={ view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); actions.expand(null) }) { Text("닫기") }
-            }
-            Stagger(50) {
-                when {
-                    track!=null && track.duration>0 -> {
-                        val pos by produceState(track.positionAt(SystemClock.elapsedRealtime()),track) {
-                            while(track.playing && value < track.duration) {
-                                delay(500); value=track.positionAt(SystemClock.elapsedRealtime())
+    MaterialTheme(colorScheme = darkColorScheme(primary = lilac)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=18.dp)
+            .padding(top=with(LocalDensity.current){header.toDp()},bottom=7.dp)) {
+            val small = maxHeight < 125.dp
+            val diameter = if (small) 34.dp else 44.dp
+            Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.SpaceEvenly) {
+                Stagger(20) {
+                    if (track!=null) CoverArt(item)
+                    Text(title(item),Modifier.weight(1f),fontWeight=FontWeight.Bold,color=Color.White,
+                        maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=if (small) 14.sp else 17.sp)
+                    if (small && track==null) Readout(item,14)
+                    if (Control.OPEN in item.controls) ActionIcon(Control.OPEN,diameter) { perform(Control.OPEN) }
+                    ActionIcon(null,diameter) {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        actions.expand(null)
+                    }
+                }
+                if (!small) Stagger(55) {
+                    when {
+                        track!=null && track.duration>0 -> {
+                            val pos by produceState(track.positionAt(SystemClock.elapsedRealtime()),track) {
+                                while(track.playing && value < track.duration) {
+                                    delay(500)
+                                    value=track.positionAt(SystemClock.elapsedRealtime())
+                                }
                             }
+                            var drag by remember(item.key) { mutableStateOf<Float?>(null) }
+                            Text(LiveClock.format((drag?.toLong() ?: pos)/1000),color=Color.White,fontSize=12.sp)
+                            Slider(value=drag ?: pos.toFloat(),onValueChange={drag=it},modifier=Modifier.weight(1f).height(34.dp),
+                                enabled=Control.SEEK in item.controls,valueRange=0f..track.duration.toFloat(),
+                                onValueChangeFinished={ drag?.let { perform(Control.SEEK,it.toLong()) }; drag=null })
+                            Text(LiveClock.format(track.duration/1000),color=Color.White,fontSize=12.sp)
                         }
-                        var drag by remember(item.key) { mutableStateOf<Float?>(null) }
-                        Text(LiveClock.format((drag?.toLong() ?: pos)/1000),color=Color.White,fontSize=12.sp)
-                        Slider(value=drag ?: pos.toFloat(),onValueChange={drag=it},modifier=Modifier.weight(1f),
-                            enabled=Control.SEEK in item.controls,valueRange=0f..track.duration.toFloat(),
-                            onValueChangeFinished={ drag?.let { perform(Control.SEEK,it.toLong()) }; drag=null })
-                        Text(LiveClock.format(track.duration/1000),color=Color.White,fontSize=12.sp)
+                        track==null -> Readout(item,22)
                     }
-                    track!=null -> Text(if(track.playing) "재생 중" else "일시정지",color=accent)
-                    item.kind==Kind.PROGRESS -> {
-                        val percent=item.percent
-                        if (percent==null) Text("진행 중",color=accent)
-                        else {
-                            LinearProgressIndicator(progress={percent/100f},modifier=Modifier.weight(1f))
-                            Text("$percent%",color=Color.White)
+                }
+                if (controls.isNotEmpty()) Stagger(90) {
+                    controls.forEach { control ->
+                        Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
+                            ActionIcon(control,diameter) { perform(control) }
                         }
                     }
-                    else -> Readout(item,22)
                 }
             }
-            Stagger(95) {
-                val controls = listOf(Control.PREVIOUS, Control.PLAY,Control.PAUSE,Control.NEXT,Control.ANSWER,
-                    Control.RESUME,Control.SPEAKER,Control.MUTE,Control.DECLINE,Control.END,Control.CANCEL).filter { it in item.controls }
-                if (controls.isEmpty()) Text("위로 밀어 닫기",color=Color.LightGray,fontSize=13.sp)
-                controls.forEach { control ->
-                    val bg = when(control) {
-                        Control.ANSWER -> Color(0xFF13794C)
-                        Control.END,Control.DECLINE,Control.CANCEL -> Color(0xFFB73246)
-                        else -> Color(0xFF2A2933)
-                    }
-                    Button(modifier=Modifier.weight(1f),onClick={ perform(control) },shape=RoundedCornerShape(24.dp),
-                        contentPadding=PaddingValues(horizontal=3.dp),colors=ButtonDefaults.buttonColors(containerColor=bg)) {
-                        Text(labels[control].orEmpty(),color=Color.White,maxLines=1,fontSize=13.sp)
-                    }
+        }
+    }
+}
+
+@Composable
+private fun ActionIcon(command: Control?, diameter: Dp, click: () -> Unit) {
+    val bg = when(command) {
+        Control.ANSWER -> Color(0xFF159E62)
+        Control.END,Control.DECLINE,Control.CANCEL -> Color(0xFFE74250)
+        else -> Color(0xFF272729)
+    }
+    val desc = labels[command] ?: "닫기"
+    Canvas(Modifier.size(diameter).clip(CircleShape).background(bg)
+        .semantics { contentDescription = desc }.clickable(role=Role.Button,onClick=click).padding(diameter*.235f)) {
+        scale(size.minDimension/24f,pivot=Offset.Zero) {
+            val ink = Color.White
+            val stroke = Stroke(2.2f,cap=StrokeCap.Round,join=StrokeJoin.Round)
+            fun line(x: Float,y: Float,x2: Float,y2: Float) =
+                drawLine(ink,Offset(x,y),Offset(x2,y2),2.2f,StrokeCap.Round)
+            when(command) {
+                Control.PLAY,Control.RESUME -> drawPath(Path().apply {
+                    moveTo(6f,3f); lineTo(21f,12f); lineTo(6f,21f); close()
+                },ink)
+                Control.PAUSE -> for (x in listOf(5f,14f)) drawRoundRect(ink,Offset(x,3f),Size(5f,18f),CornerRadius(1f))
+                Control.PREVIOUS,Control.NEXT -> scale(if (command==Control.PREVIOUS) -1f else 1f,1f,Offset(12f,12f)) {
+                    drawPath(Path().apply { moveTo(4f,4f); lineTo(16f,12f); lineTo(4f,20f); close() },ink)
+                    line(19f,5f,19f,19f)
                 }
+                Control.ANSWER,Control.END,Control.DECLINE -> rotate(if(command==Control.ANSWER) 0f else 135f,Offset(12f,12f)) {
+                    drawPath(Path().apply {
+                        moveTo(3f,3f); lineTo(8f,2.5f); lineTo(10f,8f); lineTo(7f,10.5f)
+                        quadraticTo(9f,15f,13.5f,17f); lineTo(16f,14f); lineTo(21.5f,16f)
+                        lineTo(21f,21f); cubicTo(14f,24f,0f,10f,3f,3f); close()
+                    },ink)
+                }
+                Control.MUTE -> {
+                    drawRoundRect(ink,Offset(9f,2f),Size(6f,12f),CornerRadius(3f))
+                    drawArc(ink,0f,180f,false,Offset(5f,4f),Size(14f,14f),style=stroke)
+                    line(12f,18f,12f,22f)
+                }
+                Control.SPEAKER -> {
+                    drawPath(Path().apply {
+                        moveTo(2f,9f); lineTo(6f,9f); lineTo(12f,4f); lineTo(12f,20f)
+                        lineTo(6f,15f); lineTo(2f,15f); close()
+                    },ink)
+                    for (r in listOf(5f,9f)) drawArc(ink,-50f,100f,false,Offset(12f-r,12f-r),Size(2*r,2*r),style=stroke)
+                }
+                Control.OPEN -> {
+                    line(5f,19f,19f,5f); line(6f,5f,19f,5f); line(19f,5f,19f,18f)
+                }
+                Control.CANCEL -> drawRoundRect(ink,Offset(5f,5f),Size(14f,14f),CornerRadius(2f))
+                null -> { line(5f,5f,19f,19f); line(5f,19f,19f,5f) }
+                Control.SEEK -> Unit
             }
         }
     }

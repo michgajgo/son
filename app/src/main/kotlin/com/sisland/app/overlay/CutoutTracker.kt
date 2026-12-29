@@ -27,8 +27,8 @@ class DisplayMeasurement(context: Context) {
         val metrics = wm.currentWindowMetrics
         val panel = wm.maximumWindowMetrics
         val full = if (metrics.bounds == panel.bounds) metrics else panel
-        val screen = Screen(full.bounds.width(), full.bounds.height(),
-            window.resources.configuration.densityDpi, display.rotation, display.displayId)
+        val screen = Screen(full.bounds.width().coerceAtLeast(0), full.bounds.height().coerceAtLeast(0),
+            window.resources.configuration.densityDpi.coerceAtLeast(0), display.rotation, display.displayId)
         val cutout = full.windowInsets.displayCutout ?: display.cutout
         val boxes = cutout?.boundingRects.orEmpty().map { Box(it.left, it.top, it.right, it.bottom) }
         return Measurement(screen, CutoutGeometry.detect(screen, boxes, cutout?.safeInsetTop ?: 0))
@@ -56,7 +56,8 @@ class CutoutTracker(
     }
     fun read() = measurements.read()
     fun barsHidden() = measurements.barsHidden()
-    fun locked() = asleep || source.getSystemService(PowerManager::class.java)?.isInteractive != true ||
+    fun asleep() = asleep || source.getSystemService(PowerManager::class.java)?.isInteractive != true
+    fun locked() = asleep() ||
         source.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
 
     fun watch() {
@@ -75,7 +76,10 @@ class CutoutTracker(
                     source.host.remove()
                     measure(this@CutoutTracker)
                 } else {
-                    if (intent.action == Intent.ACTION_SCREEN_ON || intent.action == Intent.ACTION_USER_PRESENT) asleep = false
+                    if (intent.action == Intent.ACTION_SCREEN_ON || intent.action == Intent.ACTION_USER_PRESENT) {
+                        asleep = false
+                        measure(this@CutoutTracker)
+                    }
                     schedule()
                 }
             }

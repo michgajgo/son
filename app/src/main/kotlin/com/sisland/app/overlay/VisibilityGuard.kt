@@ -11,16 +11,16 @@ import com.sisland.app.state.*
 class VisibilityGuard(private val service: IslandAccessibilityService) {
     private var foreground = ""
     private var game = false
-    private var keyboard = false
-    fun watch(life: OverlaySession) {
+    fun watch(life: OverlaySession, opts: Options) {
         life.onClose { enable(false) }
-        enable(true)
+        configure(opts)
     }
-    private fun enable(active: Boolean) {
+    fun configure(opts: Options) = enable(true, opts.hideKeyboard)
+    private fun enable(active: Boolean, keyboard: Boolean = false) {
         val info = service.serviceInfo ?: return
-        info.eventTypes = if (active) AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOWS_CHANGED else 0
+        info.eventTypes = if (active) AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or (if (keyboard) AccessibilityEvent.TYPE_WINDOWS_CHANGED else 0) else 0
         val mask = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-        info.flags = if (active) info.flags or mask else info.flags and mask.inv()
+        info.flags = if (active && keyboard) info.flags or mask else info.flags and mask.inv()
         service.serviceInfo = info
     }
     fun event(type: Int, pkg: String?) {
@@ -32,10 +32,9 @@ class VisibilityGuard(private val service: IslandAccessibilityService) {
         }
     }
     fun reason(opts: Options, barsHidden: Boolean): Reason? {
-        if (opts.blocked(foreground)) return Reason.PROTECTED
-        keyboard = runCatching { service.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } }.getOrDefault(keyboard)
-        if (keyboard) return Reason.KEYBOARD
-        if (opts.fullscreen && foreground !in opts.allowed && (game || barsHidden)) return Reason.FULLSCREEN
-        return null
+        val keyboard = opts.hideKeyboard && runCatching {
+            service.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+        }.getOrDefault(false)
+        return opts.visibility(foreground,game,barsHidden,keyboard)
     }
 }

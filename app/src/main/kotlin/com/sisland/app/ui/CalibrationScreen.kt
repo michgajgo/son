@@ -18,6 +18,9 @@ import androidx.compose.ui.unit.sp
 import com.sisland.app.geometry.*
 import com.sisland.app.runtime.IslandController
 import com.sisland.app.state.IslandState
+import com.sisland.app.state.Preview
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlin.math.*
 
 fun Modifier.semanticsLabel(label: String) = semantics { contentDescription = label }
@@ -28,7 +31,7 @@ fun PillPreview(s: IslandState, guides: Boolean) {
     val hole = m?.hole
     val c = s.calibration
     val scale = s.options.preset.scale
-    val pill = m?.let { PillBoundsCalculator.calculate(it,c.copy(width=(c.width*scale).toInt(),height=(c.height*scale).toInt())) }
+    val pill = m?.let { PillBoundsCalculator.calculate(it,c,scale) }
     val caption = when {
         m != null && !m.screen.portrait -> "세로 화면에서 측정해 주세요"
         pill == null -> "카메라 영역을 찾지 못했어요"
@@ -77,7 +80,21 @@ fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () ->
         Box(Modifier.weight(1f)) { Heading("미세 보정") }
         TextButton(onClick = back) { Text("완료") }
     }
-    PillPreview(s, true)
+    var mode by rememberSaveable { mutableStateOf(Preview.IDLE) }
+    LifecycleResumeEffect(controller) {
+        controller.previewMode(mode)
+        onPauseOrDispose { controller.previewMode(null) }
+    }
+    val real = s.accessibilityReady && s.permissions.accessibility
+    if (!real) PillPreview(s, true)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Preview.entries.forEach { entry ->
+            FilterChip(mode == entry, {
+                mode = entry
+                controller.previewMode(entry)
+            }, { Text(when (entry) { Preview.IDLE -> "기본"; Preview.ACTIVE -> "활동"; Preview.EXPANDED -> "확장" }) })
+        }
+    }
     val m = s.measurement
     val hole = m?.hole
     if (m == null || hole == null) {
@@ -86,7 +103,8 @@ fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () ->
         return
     }
     Detail("감지 영역  ${hole.width} × ${hole.height}px\n중심 X  ${hole.centerX}px    상단 Y  ${hole.top}px\n화면  ${m.screen.width} × ${m.screen.height}  ·  ${m.screen.density}dpi")
-    Detail(if (s.visible) "앞면의 검은 알약에 바로 반영돼요." else "지금은 확대 미리보기에서만 조정해요.")
+    Detail(if (real) "화면 위 실제 위치에서 미리 볼 수 있어요. 완료하면 원래 활동으로 돌아가요."
+        else "접근성 서비스를 켜면 화면 위에서 세 가지 모양을 미리 볼 수 있어요.")
     val c = s.calibration
     Column(Modifier.fillMaxWidth().background(Color.White, Panel).padding(18.dp)) {
         @Composable fun control(title: String, value: Int, range: IntRange, unit: String, update: (Int) -> Calibration) {
@@ -95,19 +113,35 @@ fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () ->
                 Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 Text(label, color = Blue, fontWeight = FontWeight.Bold)
             }
-            Slider(value.toFloat(), onValueChange = { controller.adjust(update(it.roundToInt())) },
-                onValueChangeFinished = controller::save, valueRange = range.first.toFloat()..range.last.toFloat(),
-                modifier = Modifier.semantics { contentDescription = title; stateDescription = label })
+            fun step(delta: Int) {
+                controller.adjust(update((value+delta).coerceIn(range)))
+                controller.save()
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ step(-1) },Modifier.semanticsLabel("$title 1 줄이기"),enabled=value>range.first) { Text("−",fontSize=24.sp) }
+                Slider(value.toFloat(), onValueChange = { controller.adjust(update(it.roundToInt())) },
+                    onValueChangeFinished = controller::save, valueRange = range.first.toFloat()..range.last.toFloat(),
+                    modifier = Modifier.weight(1f).semantics { contentDescription = title; stateDescription = label })
+                IconButton({ step(1) },Modifier.semanticsLabel("$title 1 늘리기"),enabled=value<range.last) { Text("+",fontSize=24.sp) }
+            }
         }
-        control("가로 위치 X", c.x, -20..20, "px") { c.copy(x = it) }
-        control("세로 위치 Y", c.y, -20..20, "px") { c.copy(y = it) }
-        control("너비", c.width, 50..180, "%") { c.copy(width = it) }
-        control("높이", c.height, 50..180, "%") { c.copy(height = it) }
-        control("모서리 둥글기", c.round, 0..100, "%") { c.copy(round = it) }
+        if (mode == Preview.EXPANDED) {
+            control("좌우 여백",c.margin,0..40,"dp") { c.copy(margin=it) }
+            control("카드 높이",c.cardHeight,120..280,"dp") { c.copy(cardHeight=it) }
+            control("상단 위치",c.top,0..24,"dp") { c.copy(top=it) }
+            control("모서리 반경",c.corner,20..52,"dp") { c.copy(corner=it) }
+        } else {
+            control("너비", c.width, 40..260, "%") { c.copy(width = it) }
+            control("높이", c.height, 40..260, "%") { c.copy(height = it) }
+            control("가로 위치 X", c.x, -80..80, "px") { c.copy(x = it) }
+            control("세로 위치 Y", c.y, -80..80, "px") { c.copy(y = it) }
+            control("모서리 둥글기", c.round, 0..100, "%") { c.copy(round = it) }
+            if (mode == Preview.ACTIVE) control("활동 좌우 여백", c.wings, 40..200, "%") { c.copy(wings = it) }
+        }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton(onClick = { controller.adjust(Calibration()); controller.save() }) { Text("기본값 복원") }
         OutlinedButton(onClick = retry) { Text("다시 측정") }
     }
-    Detail("보정값은 화면 해상도와 밀도별로 이 기기에 저장돼요. 파란 선은 감지된 카메라 영역의 중심이에요.")
+    Detail("보정값은 화면 해상도와 밀도별로 이 기기에 저장돼요. 기본과 활동의 너비·높이·위치는 함께 바뀌어요.")
 }

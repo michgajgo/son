@@ -6,6 +6,10 @@ import org.junit.Test
 
 class GalaxySDetectorTest {
     private fun accepts(model: String) = GalaxySDetector.check("Samsung",model) == Verdict.SUPPORTED
+    @Test fun koreanFlagships() {
+        for (model in listOf("SM-S926N","SM-S928N","SM-S938N","SM-S948N")) assertTrue(model,accepts(model))
+        assertFalse(accepts("SM-S948N-test"))
+    }
     @Test fun regionalVariantsAndFEAndEdge() {
         for (family in "921 926 928 721 931 936 937 938 731 942 947 948 741".split(' '))
             for (suffix in listOf("","N","B/DS","U","U1","W","0","Q","Z","E"))

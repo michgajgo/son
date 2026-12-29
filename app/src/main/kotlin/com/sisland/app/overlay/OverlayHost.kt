@@ -35,10 +35,13 @@ private class WindowOwner : LifecycleOwner, SavedStateRegistryOwner {
     fun destroy() { lifecycle.currentState = Lifecycle.State.DESTROYED }
 }
 
-internal data class Scene(val morph: Morph, val items: List<LiveItem>, val expanded: LiveItem?, val pulse: Pulse?, val sensitivity: Int) {
-    val touch = items.isNotEmpty() || pulse != null
+internal data class Scene(
+    val morph: Morph, val items: List<LiveItem>, val expanded: LiveItem?, val pulse: Pulse?,
+    val sensitivity: Int, val secure: Boolean, val passive: Boolean, val spectrum: Boolean
+) {
+    val touch = !passive && items.isNotEmpty()
 }
-class Interactions(val perform: (String,Control,Long) -> Boolean, val expand: (String?) -> Unit, val swipe: (Int) -> Unit)
+class Interactions(val perform: (String,Control,Long) -> Boolean, val expand: (String?) -> Unit, val hide: (String) -> Unit)
 
 class OverlayHost(private val service: IslandAccessibilityService) {
     private val manager by lazy { requireNotNull(service.getSystemService(WindowManager::class.java)) }
@@ -47,26 +50,39 @@ class OverlayHost(private val service: IslandAccessibilityService) {
     private var params: Params? = null
     private var scene by mutableStateOf<Scene?>(null)
     private var drawn by mutableStateOf<Frame?>(null)
+    private var viewport by mutableStateOf<Box?>(null)
     private var verification: Runnable? = null
     private var resizing = false
-    val attached get() = view != null
+    private val outline = android.graphics.Path()
+    private val preview = LiveItem("preview",Kind.TIMER,0,face=Face.TIMER,
+        clock=ClockReading(222000,true,true),durationSec=300,controls=setOf(Control.RESUME,Control.CANCEL))
+    val attached get() = view?.isAttachedToWindow == true
 
     fun show(base: Pill, measurement: Measurement, state: IslandState, insetsChanged: () -> Unit,
              misplaced: () -> Unit, actions: Interactions) {
-        check(DeviceGate.supported())
-        val queue = state.queue
+        if (!DeviceGate.supported()) return remove()
+        val queue = when {
+            state.keyguard || state.preview == Preview.IDLE -> ActivityQueue()
+            state.preview != null -> ActivityQueue(listOf(preview),
+                expanded=preview.key.takeIf { state.preview == Preview.EXPANDED })
+            else -> state.queue
+        }
         val expanded = queue.ordered.firstOrNull { it.key == queue.expanded }
-        val pulse = state.pulse?.takeIf { expanded == null && queue.ordered.firstOrNull()?.kind != Kind.CALL }
+        val passive = state.keyguard || state.preview != null
+        val pulse = state.pulse?.takeIf { !passive && expanded == null && queue.ordered.firstOrNull()?.kind != Kind.CALL }
         val items = if (pulse == null) queue.visible else emptyList()
-        val next = Scene(Morph.make(base,measurement,items.size,expanded!=null,pulse!=null,state.options),items,expanded,pulse,state.options.sensitivity)
+        val next = Scene(Morph.make(base,measurement,items.size,expanded!=null,pulse!=null,state.options,state.calibration),
+            items,expanded,pulse,state.options.sensitivity,state.options.secureCapture,passive,state.options.spectrum)
         if (scene == next && attached) return
         val before = scene
-        if (before != null && before.morph.layout.screen != measurement.screen) remove()
+        if (before != null && (before.morph.layout.screen != measurement.screen ||
+                view?.let { !it.isAttachedToWindow && it.parent == null } == true)) remove()
         scene = next
         val old = view
         if (old != null) {
-            // Make the window passive immediately when controls disappear, even during collapse.
-            if (before?.touch != next.touch || before?.expanded?.key != next.expanded?.key) applyFrame(old,drawn ?: Frame(base),next.touch)
+            if (old.isAttachedToWindow && (before?.touch != next.touch || before?.secure != next.secure ||
+                    before?.expanded?.key != next.expanded?.key))
+                update(old,viewport ?: next.morph.target.bounds,drawn ?: next.morph.target)
             return
         }
         val life = WindowOwner()
@@ -77,10 +93,12 @@ class OverlayHost(private val service: IslandAccessibilityService) {
         root.setViewTreeSavedStateRegistryOwner(life)
         val first = next.morph.target
         drawn = first
+        viewport = first.bounds
         val lp = Params(first.bounds.width,first.bounds.height,Params.TYPE_ACCESSIBILITY_OVERLAY,
-            flags(next.touch),PixelFormat.TRANSLUCENT).apply {
+            flags(next),PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.LEFT
-            x = first.bounds.left; y = first.bounds.top
+            x = first.bounds.left
+            y = first.bounds.top
             layoutInDisplayCutoutMode = Params.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             setFitInsetsTypes(0)
             windowAnimations = 0
@@ -88,7 +106,7 @@ class OverlayHost(private val service: IslandAccessibilityService) {
         }
         params = lp
         root.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && scene?.expanded != null) {
+            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && scene?.expanded != null && scene?.touch == true) {
                 root.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 actions.expand(null)
             }
@@ -97,30 +115,45 @@ class OverlayHost(private val service: IslandAccessibilityService) {
         root.setContent {
             val current = scene ?: return@setContent
             val layout = current.morph
+            val window = viewport ?: return@setContent
+            var expandedScene by remember { mutableStateOf(current.takeIf { it.expanded != null }) }
+            val leaving = expandedScene?.takeIf { current.expanded == null && !current.passive }
+            SideEffect { if (current.expanded != null) expandedScene = current }
+            val opacity = remember { Animatable(1f) }
             LaunchedEffect(layout) {
                 val from = drawn ?: return@LaunchedEffect
                 resizing = from != layout.target
+                verification?.let { root.removeCallbacks(it) }
                 try {
-                    if (resizing) {
-                        verification?.let { root.removeCallbacks(it) }
-                        val progress = Animatable(0f,visibilityThreshold = .001f)
-                        progress.animateTo(1f, spring(dampingRatio = .83f, stiffness = 520f)) {
-                            if (view === root && scene?.morph == layout)
-                                applyFrame(root,layout.at(from,value),scene?.touch == true)
+                    opacity.snapTo(1f)
+                    if (leaving != null) {
+                        opacity.animateTo(0f,spring(.72f,440f,visibilityThreshold=.1f))
+                        opacity.snapTo(1f)
+                    }
+                    if (current.expanded == null) expandedScene = null
+                    if (resizing && current.passive.not()) {
+                        // Reserve the sweep once. Only the layer and input outline move on each vsync.
+                        val sweep = from.bounds.union(layout.target.bounds).union(layout.at(from,1.06f).bounds)
+                        update(root,sweep,from)
+                        Animatable(0f,visibilityThreshold=.001f).animateTo(1f,spring(.71f,410f)) {
+                            if (view === root && scene?.morph == layout) {
+                                val frame = layout.at(from,value)
+                                if (drawn != frame) update(root,sweep,frame)
+                            }
                         }
                     }
                     if (view === root && scene?.morph == layout) {
-                        applyFrame(root,layout.target,scene?.touch == true)
+                        update(root,layout.target.bounds,layout.target)
                         verify(root,layout.target,misplaced)
                     }
                 } catch (c: kotlinx.coroutines.CancellationException) { throw c }
                 catch (_: RuntimeException) { if (view === root) misplaced() }
-                finally { resizing = false }
+                finally { if (view === root) resizing = false }
             }
             Container(Modifier.fillMaxSize().drawBehind {
-                drawIsland(drawn ?: first, current.touch)
+                drawIsland(drawn ?: first,window,outline)
             }) {
-                MorphContent(current,{ drawn ?: first },actions)
+                MorphContent(leaving ?: current,window,{ drawn ?: first },actions) { opacity.value }
             }
         }
         var lastCutout: List<android.graphics.Rect>? = null
@@ -129,28 +162,50 @@ class OverlayHost(private val service: IslandAccessibilityService) {
             if (!resizing && lastCutout != now) { lastCutout = now; insetsChanged() }
             insets
         }
-        manager.addView(root,lp)
-    }
-    private fun flags(touch: Boolean) = Params.FLAG_NOT_FOCUSABLE or Params.FLAG_NOT_TOUCH_MODAL or
-        Params.FLAG_LAYOUT_IN_SCREEN or Params.FLAG_SECURE or (if (touch) 0 else Params.FLAG_NOT_TOUCHABLE) or
-        (if (scene?.expanded != null) Params.FLAG_WATCH_OUTSIDE_TOUCH else 0)
-
-    private fun applyFrame(root: ComposeView, pill: Frame, touch: Boolean) {
-        val lp = params ?: return
-        val b = pill.bounds
-        val nextFlags = flags(touch)
-        if (drawn?.bounds != b || nextFlags != lp.flags) {
-            lp.x = b.left; lp.y = b.top; lp.width = b.width; lp.height = b.height; lp.flags = nextFlags
-            manager.updateViewLayout(root,lp)
+        if (!root.isAttachedToWindow && root.parent == null) {
+            try { manager.addView(root,lp) }
+            catch (_: WindowManager.BadTokenException) { remove(); misplaced() }
+            catch (_: IllegalArgumentException) { remove(); misplaced() }
         }
-        if (Build.VERSION.SDK_INT >= 33 && touch) {
-            val m = pill.main.box
-            val region = Region(m.left-b.left,m.top-b.top,m.right-b.left,m.bottom-b.top)
-            pill.bubble?.let { region.union(android.graphics.Rect(it.left-b.left,it.top-b.top,it.right-b.left,it.bottom-b.top)) }
+    }
+
+    private fun flags(s: Scene) = Params.FLAG_NOT_FOCUSABLE or Params.FLAG_NOT_TOUCH_MODAL or
+        Params.FLAG_LAYOUT_IN_SCREEN or Params.FLAG_LAYOUT_NO_LIMITS or
+        (if (s.secure) Params.FLAG_SECURE else 0) or
+        (if (s.touch) 0 else Params.FLAG_NOT_TOUCHABLE) or
+        (if (s.touch && s.expanded != null) Params.FLAG_WATCH_OUTSIDE_TOUCH else 0)
+
+    private val path = android.graphics.Path()
+    private val clip = Region()
+    private val region = Region()
+
+    private fun update(root: ComposeView, b: Box, frame: Frame) {
+        if (root !== view || !root.isAttachedToWindow) return
+        val lp = params ?: return
+        val active = scene ?: return
+        val nextFlags = flags(active)
+        // S24 and newer ship on API 34+. Earlier debug devices use the tight bounding window.
+        val area = if (Build.VERSION.SDK_INT >= 33) b else frame.bounds
+        if (viewport != area || nextFlags != lp.flags) {
+            lp.x = area.left
+            lp.y = area.top
+            lp.width = area.width
+            lp.height = area.height
+            lp.flags = nextFlags
+            try { manager.updateViewLayout(root,lp) }
+            catch (e: WindowManager.BadTokenException) { throw IllegalStateException("Window token expired",e) }
+            catch (e: IllegalArgumentException) { throw IllegalStateException("Window detached",e) }
+            viewport = area
+        }
+        if (Build.VERSION.SDK_INT >= 33 && active.touch) {
+            clip.set(0,0,area.width,area.height)
+            path.outline(frame,area)
+            region.setPath(path,clip)
             root.rootSurfaceControl?.setTouchableRegion(region)
         }
-        drawn = pill
+        drawn = frame
     }
+
     private fun verify(root: ComposeView, target: Frame, misplaced: () -> Unit) {
         verification?.let { root.removeCallbacks(it) }
         val box = target.bounds
@@ -165,18 +220,29 @@ class OverlayHost(private val service: IslandAccessibilityService) {
                 if (++attempts < 4) root.postOnAnimation(this) else misplaced()
             }
         }
-        verification = check; root.postOnAnimation(check)
+        verification = check
+        root.postOnAnimation(check)
     }
     fun remove() {
         val old = view
         val previous = owner
-        view = null; owner = null; params = null; scene = null; drawn = null; resizing = false
+        view = null
+        owner = null
+        params = null
+        scene = null
+        drawn = null
+        viewport = null
+        resizing = false
         if (old != null) {
-            verification?.let { old.removeCallbacks(it) }; verification = null
+            verification?.let { old.removeCallbacks(it) }
+            verification = null
             old.setOnTouchListener(null)
             ViewCompat.setOnApplyWindowInsetsListener(old,null)
-            runCatching { manager.removeView(old) }.onFailure {
-                if (old.isAttachedToWindow) runCatching { manager.removeViewImmediate(old) }
+            // parent is already assigned in the interval between addView and first traversal.
+            if (old.isAttachedToWindow || old.parent != null) {
+                try { manager.removeViewImmediate(old) }
+                catch (_: IllegalArgumentException) { /* already detached */ }
+                catch (_: WindowManager.BadTokenException) { /* token expired */ }
             }
             runCatching { old.disposeComposition() }
         }

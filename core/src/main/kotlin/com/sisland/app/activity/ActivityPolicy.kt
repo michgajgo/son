@@ -1,0 +1,28 @@
+package com.sisland.app.activity
+
+/** Applies before reading extras, creating a banner or accepting a media session. */
+object ActivityPolicy {
+    const val SYSTEM_UI = "com.android.systemui"
+    private val blocked = setOf(
+        "com.samsung.android.smartsuggestions", "com.samsung.android.app.cocktailbarservice",
+        "com.samsung.android.app.routines", "com.samsung.android.bixby.agent",
+        "com.samsung.android.smartmirroring", "com.samsung.android.mcfds", "com.samsung.android.oneconnect"
+    )
+    private val systemFaces = setOf(Face.TIMER,Face.STOPWATCH,Face.CALL,Face.INCOMING,Face.SCREEN,Face.RECORD,Face.HOTSPOT)
+    fun excluded(pkg: String) = pkg in blocked
+    fun allows(pkg: String, face: Face?) = !excluded(pkg) && (pkg != SYSTEM_UI || face in systemFaces)
+    private val distance = Regex("""(?<![\d.,])([0-9]{1,4}(?:[.,][0-9]{1,2})?)\s*(km|m)(?![a-zA-Z])""", RegexOption.IGNORE_CASE)
+    fun distance(hint: String): String? {
+        val match = distance.find(hint) ?: return null
+        return match.groupValues[1] + match.groupValues[2].lowercase()
+    }
+}
+
+/** The only strings permitted on a compact activity, including detached bubbles. */
+fun LiveItem.compactValue(now: Long): String? = when (face) {
+    Face.TIMER, Face.STOPWATCH, Face.CALL -> clock?.seconds(now)?.let {
+        (it/60).toString().padStart(2,'0') + ":" + (it%60).toString().padStart(2,'0')
+    }
+    Face.PROGRESS -> distance?.let(ActivityPolicy::distance) ?: percent?.coerceIn(0,100)?.let { "$it%" }
+    else -> null
+}

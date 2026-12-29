@@ -1,14 +1,10 @@
 package com.sisland.app.overlay
 
-import android.os.Build
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clipToBounds
@@ -18,202 +14,208 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.sisland.app.activity.*
+import com.sisland.app.geometry.Box as Bounds
 import com.sisland.app.geometry.Frame
-import com.sisland.app.state.*
 import kotlinx.coroutines.delay
 import kotlin.math.*
 
-internal fun DrawScope.drawIsland(frame: Frame, active: Boolean) {
-    val origin = frame.bounds
-    val m = frame.main.box
-    val start = Offset((m.left-origin.left).toFloat(),(m.top-origin.top).toFloat())
-    val extent = Size(m.width.toFloat(),m.height.toFloat())
-    val radius = CornerRadius(frame.main.radius)
-    val edge = Color.White.copy(alpha = .19f)
-    val stroke = Stroke(.85.dp.toPx())
-    drawRoundRect(Color.Black,start,extent,radius)
-    if (active) drawRoundRect(edge,start,extent,radius,style=stroke)
-    val bubble = frame.bubble ?: return
-    val c = Offset(bubble.centerX-origin.left,bubble.centerY-origin.top)
-    val r = min(bubble.width,bubble.height)*.5f
-    val dir = if (bubble.centerX > m.centerX) 1f else -1f
-    val end = if (dir > 0) start.x+extent.width else start.x
-    val gap = (c.x-end)*dir-r
-    val stretch = (1f-gap/5.7.dp.toPx()).coerceIn(0f,1f)
-    if (stretch > 0 && r > 0 && abs(c.y-(start.y+extent.height/2)) < r) {
-        val x = end - dir*min(r*.7f,frame.main.radius*.75f)
-        val z = c.x-dir*r*.34f
-        val y = c.y
-        val k = r*.72f*stretch
-        val near = (x*2+z)/3
-        val far = (x+z*2)/3
-        val bridge = Path().apply {
-            moveTo(x,y-k)
-            cubicTo(near,y-k*.08f,far,y-k*.08f,z,y-k)
-            lineTo(z,y+k)
-            cubicTo(far,y+k*.08f,near,y+k*.08f,x,y+k)
-            close()
-        }
-        drawPath(bridge,Color.Black)
+// A smooth cubic approximation of a superellipse. Use the same path for hit testing.
+internal fun android.graphics.Path.outline(frame: Frame, window: Bounds) {
+    rewind()
+    val b = frame.main.box
+    val l = (b.left-window.left).toFloat()
+    val t = (b.top-window.top).toFloat()
+    val r = l+b.width
+    val d = t+b.height
+    val a = frame.main.radius
+    val k = a*.68f
+    moveTo(l+a,t)
+    lineTo(r-a,t)
+    cubicTo(r-a+k,t,r,t+a-k,r,t+a)
+    lineTo(r,d-a)
+    cubicTo(r,d-a+k,r-a+k,d,r-a,d)
+    lineTo(l+a,d)
+    cubicTo(l+a-k,d,l,d-a+k,l,d-a)
+    lineTo(l,t+a)
+    cubicTo(l,t+a-k,l+a-k,t,l+a,t)
+    close()
+    fun circle(box: Bounds?) {
+        if (box != null) addCircle(box.centerX-window.left,box.centerY-window.top,
+            min(box.width,box.height)/2f,android.graphics.Path.Direction.CW)
     }
-    drawCircle(Color.Black,r,c)
-    if (gap>0) drawCircle(edge,r,c,style=stroke)
+    circle(frame.bubble)
+    circle(frame.opposite)
+}
+
+internal fun DrawScope.drawIsland(frame: Frame,window: Bounds,cache: android.graphics.Path) {
+    cache.outline(frame,window)
+    val shape = cache.asComposePath()
+    drawPath(shape,Color.Black)
+    drawPath(shape,Color.White.copy(alpha=.075f),style=Stroke(1f))
+    fun bridge(bubble: Bounds?) {
+        if (bubble == null) return
+        val m = frame.main.box
+        val dir = if (bubble.centerX > m.centerX) 1f else -1f
+        val edge = (if (dir>0) m.right else m.left) - window.left
+        val radius = min(bubble.height,bubble.width)/2f
+        val cx = bubble.centerX-window.left
+        val cy = bubble.centerY-window.top
+        val gap = (cx-edge)*dir-radius
+        val stretch = (1f-gap/5.8.dp.toPx()).coerceIn(0f,1f)
+        if (stretch == 0f || abs(bubble.centerY-m.centerY)>radius) return
+        val x = edge-dir*min(radius*.78f,frame.main.radius)
+        val end = cx-dir*radius*.35f
+        val h = radius*.76f*stretch
+        val near = (x*2+end)/3
+        val far = (x+end*2)/3
+        drawPath(Path().apply {
+            moveTo(x,cy-h)
+            cubicTo(near,cy-h*.08f,far,cy-h*.08f,end,cy-h)
+            lineTo(end,cy+h)
+            cubicTo(far,cy+h*.08f,near,cy+h*.08f,x,cy+h)
+            close()
+        },Color.Black)
+    }
+    bridge(frame.bubble)
+    bridge(frame.opposite)
 }
 
 @Composable
 internal fun Stagger(wait: Long,content: @Composable RowScope.() -> Unit) {
     val phase = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { delay(wait); phase.animateTo(1f,spring(.78f,440f)) }
+    LaunchedEffect(Unit) { delay(wait); phase.animateTo(1f,spring(.71f,410f)) }
     Row(Modifier.graphicsLayer {
         alpha = phase.value.coerceIn(0f,1f)
-        scaleX = .86f+phase.value*.14f; scaleY = scaleX
-        if (Build.VERSION.SDK_INT>=31) {
-            val blur = (1-alpha)*3.dp.toPx()
-            renderEffect = if (blur>.35f) BlurEffect(blur,blur) else null
-        }
+        scaleX = .85f+phase.value*.15f
+        scaleY = scaleX
     },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp),content=content)
 }
 
 @Composable
-internal fun MorphContent(scene: Scene, frame: () -> Frame, actions: Interactions) {
+internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, actions: Interactions, opacity: () -> Float) {
     val view = LocalView.current
     val current by rememberUpdatedState(scene)
-    val gesture = if (!scene.touch) Modifier else Modifier.pointerInput(scene.sensitivity,scene.expanded?.key,scene.items.map { it.key },scene.pulse) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed=false)
-            val initial = down.position
-            val active = current
-            val target = frame()
-            val x = target.bounds.left+initial.x
-            val inBubble = target.bubble?.let { x >= it.left && x <= it.right } == true
-            val chosen = when {
-                active.expanded != null -> active.expanded
-                inBubble -> active.items.lastOrNull()
-                x >= active.morph.layout.gapEnd && active.items.size>=2 && (active.items.size>2 || target.bubble==null) -> active.items[1]
-                else -> active.items.firstOrNull()
-            }
-            var moved = Offset.Zero
-            var consumed = down.isConsumed
-            val finished = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                while (true) {
-                    val e = awaitPointerEvent()
-                    val change = e.changes.firstOrNull { it.id == down.id } ?: break
-                    if (change.isConsumed) consumed=true
-                    moved = change.position-initial
-                    if (!change.pressed) break
-                    if (moved.getDistance()>viewConfiguration.touchSlop) {
-                        while (true) {
-                            val drag = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                            moved = drag.position-initial
-                            if (drag.isConsumed) consumed=true
-                            if (!drag.pressed) break
-                        }
-                        break
-                    }
-                }
-                true
-            }
-            val threshold = 38.dp.toPx()*100f/active.sensitivity
-            when {
-                consumed -> Unit
-                finished == null && moved.getDistance()<=viewConfiguration.touchSlop && chosen!=null && active.expanded==null -> {
-                    down.consume(); view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); actions.expand(chosen.key)
-                }
-                moved.y < -threshold && abs(moved.y)>abs(moved.x) -> {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); actions.expand(null)
-                }
-                abs(moved.x)>threshold && active.items.size>1 -> {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); actions.swipe(if (moved.x<0) 1 else -1)
-                }
-                finished!=null && moved.getDistance()<=viewConfiguration.touchSlop && active.expanded==null -> {
-                    if (chosen==null) actions.expand(null) else actions.perform(chosen.key,Control.OPEN,0)
-                }
-            }
-        }
+    val origin by rememberUpdatedState(window)
+    var pressed by remember { mutableStateOf<String?>(null) }
+    var drag by remember { mutableFloatStateOf(0f) }
+    val ids = scene.items.map { it.key }
+    var dismiss by remember(ids,scene.expanded?.key) { mutableStateOf<Pair<String,Float>?>(null) }
+    val exit = remember(ids,scene.expanded?.key) { Animatable(0f) }
+    LaunchedEffect(dismiss) {
+        val (key,_) = dismiss ?: return@LaunchedEffect
+        exit.animateTo(1f,spring(.72f,440f,visibilityThreshold=.08f))
+        actions.hide(key)
+        dismiss = null
+        exit.snapTo(0f)
     }
+    val gesture = if (!scene.touch) Modifier else Modifier.pointerInput(scene.sensitivity,scene.expanded?.key,scene.items.map { it.key }) {
+        try {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed=false)
+                val active = current
+                val index = frame().indexAt(origin.left+down.position.x,active.items.size)
+                val item = active.expanded ?: active.items.getOrNull(index) ?: return@awaitEachGesture
+                if (down.isConsumed || dismiss != null) return@awaitEachGesture
+                pressed = item.key
+                var moved = Offset.Zero
+                var ignored = false
+                var released = false
+                val slop = viewConfiguration.touchSlop
+                val threshold = 38.dp.toPx()*100f/active.sensitivity.coerceIn(60,160)
+                val stationary = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val e = event.changes.firstOrNull { it.id == down.id }
+                        if (e == null || e.isConsumed || event.changes.size > 1) { ignored=true; break }
+                        moved = e.position-down.position
+                        released = !e.pressed
+                        if (released || moved.getDistance()>slop) break
+                    }
+                    true
+                } == null
+                if (!ignored && stationary && active.expanded==null) {
+                    pressed = null
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    actions.expand(item.key)
+                    return@awaitEachGesture
+                }
+                // A slow drag must never be reclassified as a long press.
+                val dragging = !released
+                while (!ignored && !released) {
+                    val event = awaitPointerEvent()
+                    val e = event.changes.firstOrNull { it.id == down.id }
+                    if (e == null || e.isConsumed || event.changes.size > 1) { ignored=true; break }
+                    moved = e.position-down.position
+                    released = !e.pressed
+                    drag = moved.x / (2f+abs(moved.x)/threshold)
+                }
+                pressed = null
+                drag = 0f
+                when {
+                    ignored -> Unit
+                    moved.y < -threshold && abs(moved.y)>abs(moved.x) && active.expanded!=null -> {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        actions.expand(null)
+                    }
+                    abs(moved.x)>threshold && abs(moved.x)>abs(moved.y) -> {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        dismiss = item.key to sign(moved.x)
+                    }
+                    !dragging && moved.getDistance()<=slop && active.expanded==null -> actions.perform(item.key,Control.OPEN,0)
+                }
+            }
+        } finally { pressed=null; drag=0f }
+    }
+    val target = scene.morph.target
     Box(Modifier.fillMaxSize().clipToBounds().then(gesture)) {
-        AnimatedContent(scene, modifier=Modifier.fillMaxSize(),
-            contentKey = { listOf(it.items.map { item -> item.key to item.face },it.expanded?.key,it.pulse,it.morph.target.bubble!=null) },
-            transitionSpec = { (fadeIn(spring(.88f,520f))+scaleIn(spring(.84f,550f),initialScale=.9f)) togetherWith
-                (fadeOut(spring(.96f,900f))+scaleOut(spring(.95f,800f),targetScale=.91f)) using null },
-            label="활동 전환") { active ->
-            when {
-                active.expanded!=null -> ExpandedCard(active.expanded,active.morph.header,actions)
-                active.pulse!=null -> MiniEvent(active.pulse,active.morph.layout.gapEnd-active.morph.layout.gapStart)
-                active.items.isNotEmpty() -> SplitContent(active,frame,actions)
-                else -> Spacer(Modifier.fillMaxSize())
-            }
-        }
-    }
-}
-
-@Composable
-private fun SplitContent(scene: Scene,frame: () -> Frame,actions: Interactions) {
-    val split = scene.morph.target.bubble!=null
-    val body = if (split) scene.items.dropLast(1) else scene.items
-    Layout(content = {
-        IslandContent(body,scene.morph.layout,{ frame().main.box.left }) { key,control -> actions.perform(key,control,0) }
-        if (split) Box(Modifier.fillMaxSize().clipToBounds(),contentAlignment=Alignment.Center) {
-            Stagger(75) {
-                val item = scene.items.last()
-                when(item.kind) {
-                    Kind.MEDIA -> CoverArt(item)
-                    Kind.PROGRESS -> BasicText(item.percent?.let { "$it%" } ?: "진행",style=TextStyle(color=Color.White,fontSize=10.sp))
-                    else -> Readout(item,10)
-                }
-            }
-        }
-    },modifier=Modifier.fillMaxSize()) { children, constraints ->
-        val f = frame()
-        val m = f.main.box
-        val b = f.bubble
-        val origin = f.bounds
-        val first = children[0].measure(Constraints.fixed(m.width,m.height))
-        val second = children.getOrNull(1)?.measure(Constraints.fixed(b?.width ?: 0,b?.height ?: 0))
-        layout(constraints.maxWidth,constraints.maxHeight) {
-            first.place(m.left-origin.left,m.top-origin.top)
-            if (b!=null) second?.place(b.left-origin.left,b.top-origin.top)
-        }
-    }
-}
-
-@Composable
-private fun MiniEvent(pulse: Pulse,gap: Int) {
-    val shake = remember { Animatable(0f) }
-    val bell = pulse.type in listOf(Mini.VIBRATE,Mini.SOUND,Mini.SILENT)
-    if (bell) LaunchedEffect(pulse) {
-        shake.snapTo(-25f); shake.animateTo(0f,spring(.19f,650f))
-    }
-    val tint = when(pulse.type) {
-        Mini.LOW,Mini.SILENT,Mini.SCREEN,Mini.RECORD -> Color(0xFFFF676F)
-        Mini.CHARGE,Mini.HEADSET -> Color(0xFF54E795)
-        else -> Color(0xFFBBC7FF)
-    }
-    Row(Modifier.fillMaxSize().padding(horizontal=11.dp),verticalAlignment=Alignment.CenterVertically) {
-        BasicText(pulse.caption,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,style=TextStyle(color=Color.White,fontSize=12.sp,fontWeight=FontWeight.Bold))
-        Spacer(Modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { gap.toDp() }))
-        Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
-            Stagger(40) {
-                Canvas(Modifier.size(21.dp).graphicsLayer { rotationZ = shake.value }) {
-                    if (bell) {
-                        val d = size.width
-                        val bellPath = Path().apply {
-                            moveTo(.12f*d,.74f*d); cubicTo(.32f*d,.6f*d,.09f*d,.13f*d,.5f*d,.13f*d)
-                            cubicTo(.91f*d,.13f*d,.68f*d,.6f*d,.88f*d,.74f*d); close()
+        @Composable fun Slot(index: Int, bounds: Bounds, id: String?, content: @Composable () -> Unit) {
+            val selected = id != null && id == pressed
+            val bounce by animateFloatAsState(if (selected) .96f else 1f,spring(.7f,420f),label="누르기")
+            val shift by animateFloatAsState(if (selected) drag else 0f,spring(.72f,410f),label="밀기")
+            // Measure contents once at their destination. Layer properties follow the same spring as the outline.
+            Layout(content = { Box(Modifier.fillMaxSize().clipToBounds(),contentAlignment=Alignment.Center) { content() } }) { children, constraints ->
+                val child = children.single().measure(Constraints.fixed(bounds.width,bounds.height))
+                layout(constraints.maxWidth,constraints.maxHeight) {
+                    child.placeWithLayer(0,0) {
+                        val f = frame()
+                        val b = when (index) { 1 -> f.bubble; 2 -> f.opposite; else -> f.main.box }
+                        val direction = dismiss?.takeIf { it.first == id }?.second ?: 0f
+                        val progress = if (direction == 0f) 0f else exit.value.coerceIn(0f,1f)
+                        alpha = if (b == null) 0f else opacity().coerceIn(0f,1f)*(1-progress)
+                        if (b != null) {
+                            transformOrigin = TransformOrigin.Center
+                            translationX = b.centerX-window.left-bounds.width/2f+shift+direction*progress*22.dp.toPx()
+                            translationY = b.centerY-window.top-bounds.height/2f
+                            scaleX = b.width.toFloat()/bounds.width*bounce
+                            scaleY = b.height.toFloat()/bounds.height*bounce
                         }
-                        drawPath(bellPath,tint); drawCircle(tint,.085f*d,Offset(.5f*d,.86f*d))
-                    } else {
-                        drawCircle(tint.copy(.24f),style=Stroke(2.dp.toPx()))
-                        drawArc(tint,-90f,(pulse.level ?: 100)*3.6f,false,style=Stroke(2.dp.toPx(),cap=StrokeCap.Round))
                     }
                 }
-                pulse.level?.let { BasicText("$it%",style=TextStyle(color=tint,fontSize=12.sp)) }
             }
         }
+        val body = if (target.bubble == null) scene.items else scene.items.take(1)
+        val expanded = scene.expanded
+        val primary = expanded?.key ?: if (body.size > 1) dismiss?.first ?: pressed ?: body.first().key
+            else body.firstOrNull()?.key
+        Slot(0,target.main.box,primary) {
+            key(expanded?.key,scene.pulse,body.map { it.key to it.face }) {
+                when {
+                    expanded!=null -> ExpandedCard(expanded,scene.morph.header,actions)
+                    scene.pulse!=null -> MiniEvent(scene.pulse,scene.morph.layout)
+                    body.isNotEmpty() -> IslandContent(body,scene.morph.layout,scene.spectrum)
+                }
+            }
+        }
+        @Composable fun Bubble(index: Int, box: Bounds?) {
+            val item = scene.items.getOrNull(index) ?: return
+            if (box == null) return
+            Slot(index,box,item.key) {
+                key(item.key,item.face) { Stagger(45L*index) { Badge(item,scene.spectrum) } }
+            }
+        }
+        Bubble(1,target.bubble)
+        Bubble(2,target.opposite)
     }
 }

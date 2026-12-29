@@ -1,29 +1,23 @@
 package com.sisland.app.overlay
 
 import android.os.SystemClock
-import android.view.HapticFeedbackConstants
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.sisland.app.activity.*
 import com.sisland.app.geometry.LiveLayout
@@ -32,233 +26,212 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.*
 
-private val amber = Color(0xFFFFC054)
-private val mint = Color(0xFF64E4A5)
-private val lilac = Color(0xFFC1AEFF)
-private typealias Action = (String,Control) -> Boolean
+internal val amber = Color(0xFFFFBC4A)
+internal val mint = Color(0xFF55E9B2)
+internal val lilac = Color(0xFFC1AEFF)
+internal val coral = Color(0xFFFF5964)
 
 @Composable
-internal fun IslandContent(items: List<LiveItem>, layout: LiveLayout, left: () -> Int, perform: Action) {
-    val transition = remember { Animatable(0f) }
-    val contentKey = items.map { it.key to it.face }
-    LaunchedEffect(contentKey, items.last().track?.title) {
-        transition.snapTo(0f)
-        transition.animateTo(1f,spring(dampingRatio = .84f, stiffness = 440f))
-    }
-    val full = layout.target.box
-    val smallSide = min(layout.gapStart - full.left, full.right - layout.gapEnd)
-    val together = smallSide < 72f * layout.screen.density / 160f
-    val style = Modifier.fillMaxSize().graphicsLayer { alpha = transition.value.coerceIn(0f,1f) }
-    // Read the moving origin only in layout. The timer, metadata and actions don't recompose per frame.
-    Layout(modifier = style, content = {
-        if (together) {
-            Strip(items,perform)
-        } else if (items.size == 1) {
-            val item = items.first()
-            Side { Stagger(15) { Identity(item) } }
-            Side { Stagger(55) { Status(item,perform) } }
-        } else {
-            Strip(items.take(1),perform)
-            Strip(items.drop(1),perform)
-        }
+internal fun Wings(layout: LiveLayout, left: @Composable () -> Unit, right: @Composable () -> Unit) {
+    Layout(modifier=Modifier.fillMaxSize(),content={
+        Box(Modifier.clipToBounds(),contentAlignment=Alignment.Center) { left() }
+        Box(Modifier.clipToBounds(),contentAlignment=Alignment.Center) { right() }
     }) { children, bounds ->
         val w = bounds.maxWidth
         val h = bounds.maxHeight
-        val origin = left()
+        val origin = layout.target.box.left
         val a = (layout.gapStart-origin).coerceIn(0,w)
         val b = (layout.gapEnd-origin).coerceIn(a,w)
-        val useRight = together && w-b > a
-        val first = children.first().measure(Constraints.fixed(if (useRight) w-b else a,h))
-        val second = children.getOrNull(1)?.measure(Constraints.fixed(w-b,h))
-        layout(w,h) { first.place(if (useRight) b else 0,0); second?.place(b,0) }
+        val first = children[0].measure(Constraints.fixed(a,h))
+        val second = children[1].measure(Constraints.fixed(w-b,h))
+        layout(w,h) { first.place(0,0); second.place(b,0) }
     }
 }
 
 @Composable
-private fun Side(content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxSize().clipToBounds().padding(horizontal = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically, content = content)
-}
-
-@Composable
-private fun Label(text: String, color: Color = Color.White, size: Int = 13, modifier: Modifier = Modifier) {
-    BasicText(text,modifier,style = TextStyle(color = color,fontWeight = FontWeight.SemiBold,
-        fontSize = size.sp,fontFeatureSettings = "tnum"),maxLines = 1, overflow = TextOverflow.Ellipsis)
-}
-
-@Composable
-private fun Strip(items: List<LiveItem>,perform: Action) {
-    Side {
-        for (item in items) key(item.key) {
-            when (item.kind) {
-                Kind.CALL -> Status(item,perform)
-                Kind.PROGRESS -> Readout(item,12)
-                Kind.MEDIA -> {
-                    if (items.size == 1) {
-                        CoverArt(item)
-                        Label(item.track?.title ?: "음악",size = 11,modifier = Modifier.weight(1f))
-                    }
-                    Playback(item,perform)
-                }
-                else -> {
-                    if (items.size == 1) ClockMark()
-                    Readout(item,if (items.size == 1) 15 else 12)
-                }
+internal fun IslandContent(items: List<LiveItem>, layout: LiveLayout, spectrum: Boolean) {
+    val item = items.first()
+    val now = clockTime(item.clock)
+    Wings(layout, {
+        Stagger(15) {
+            if (items.size > 1) Badge(item,spectrum)
+            else when (item.kind) {
+                Kind.MEDIA -> CoverArt(item)
+                Kind.CALL -> Phone()
+                Kind.TIMER -> Ring(item,now)
+                else -> Signal(item)
             }
         }
-    }
-}
-
-internal fun name(item: LiveItem) = when(item.face) {
-    Face.INCOMING -> "수신 전화"
-    Face.CALL -> "통화 중"
-    Face.ALARM -> "알람"
-    Face.TIMER -> "타이머"
-    Face.STOPWATCH -> "스톱워치"
-    Face.PROGRESS, Face.RECORD, Face.SCREEN, Face.HOTSPOT -> item.label.ifBlank { "진행 중" }
-    else -> "음악"
-}
-
-@Composable
-private fun RowScope.Identity(item: LiveItem) {
-    when (item.kind) {
-        Kind.MEDIA -> {
-            CoverArt(item, false)
-            Label(item.track?.title ?: "음악",size = 12,modifier = Modifier.weight(1f,fill = false))
-        }
-        Kind.CALL -> Label(name(item),mint)
-        Kind.PROGRESS -> Label(name(item),lilac,12)
-        else -> { ClockMark(); Label(name(item),amber,12) }
-    }
-}
-
-@Composable
-private fun RowScope.Status(item: LiveItem,perform: Action) {
-    when (item.kind) {
-        Kind.MEDIA -> {
-            if (item.controls.isNotEmpty()) Wave(item.track?.playing == true)
-            Playback(item,perform)
-        }
-        Kind.CALL -> {
-            if (item.face == Face.CALL || item.controls.none { it == Control.ANSWER || it == Control.DECLINE }) Readout(item,13)
-            for (command in listOf(Control.DECLINE,Control.ANSWER,Control.END)) {
-                if (command in item.controls) ActionButton(item.key,command,perform)
+    }, {
+        Stagger(55) {
+            if (items.size > 1) {
+                for (other in items.drop(1)) key(other.key) { Badge(other,spectrum) }
+            } else when {
+                item.kind == Kind.MEDIA -> Wave(item.track?.playing == true,spectrum)
+                item.compactValue(now) != null -> Number(item.compactValue(now)!!,tint(item),14)
+                item.kind == Kind.PROGRESS -> BreathingDot(tint(item))
             }
         }
-        else -> Readout(item,16)
+    })
+}
+
+@Composable
+internal fun Badge(item: LiveItem,spectrum: Boolean) {
+    val now = clockTime(item.clock)
+    val number = item.compactValue(now)
+    when (item.kind) {
+        Kind.MEDIA -> Box(contentAlignment=Alignment.BottomCenter) {
+            CoverArt(item)
+            Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(.68f))) {
+                Wave(item.track?.playing == true,spectrum,small=true)
+            }
+        }
+        Kind.TIMER -> Box(contentAlignment=Alignment.Center) {
+            Ring(item,now,32)
+            if (number!=null) Number(number,amber,8)
+        }
+        Kind.CALL -> Column(horizontalAlignment=Alignment.CenterHorizontally) {
+            Phone(13)
+            if (number!=null) Number(number,mint,9)
+        }
+        else -> if (number == null) Signal(item) else Box(contentAlignment=Alignment.Center) {
+            if (item.percent!=null) Ring(item,now,32)
+            Number(number,lilac,9)
+        }
     }
+}
+
+private fun tint(item: LiveItem) = when(item.face) {
+    Face.INCOMING, Face.CALL -> mint
+    Face.TIMER, Face.STOPWATCH, Face.ALARM -> amber
+    Face.SCREEN, Face.RECORD -> coral
+    Face.HOTSPOT -> Color(0xFF49A9FF)
+    else -> lilac
+}
+
+@Composable
+internal fun Number(value: String,color: Color,sp: Int) {
+    AnimatedContent(targetState=value,transitionSpec={
+        (slideInVertically(spring(.71f,410f)) { it } + fadeIn(spring(.71f,410f))) togetherWith
+            (slideOutVertically(spring(.71f,410f)) { -it } + fadeOut(spring(.71f,410f))) using null
+    },modifier=Modifier.clipToBounds(),label="숫자") { number ->
+        BasicText(number,style=TextStyle(color=color,fontWeight=FontWeight.SemiBold,
+            fontSize=(if (number.length>5) sp*.83f else sp.toFloat()).sp,fontFeatureSettings="tnum"),
+            maxLines=1,softWrap=false)
+    }
+}
+
+@Composable
+private fun clockTime(reading: ClockReading?): Long {
+    val now by produceState(SystemClock.elapsedRealtime(),reading) {
+        if (reading == null) return@produceState
+        while (isActive) {
+            value = SystemClock.elapsedRealtime()
+            val wait = reading.nextDelay(value)
+            if (wait == 0L) break
+            delay(wait)
+        }
+    }
+    return now
 }
 
 @Composable
 internal fun Readout(item: LiveItem, size: Int) {
-    if (item.kind == Kind.PROGRESS) {
-        Label(item.percent?.let { "$it%" } ?: if (item.face == Face.PROGRESS) "진행 중" else name(item),lilac,12)
-        return
-    }
-    val reading = item.clock
-    val color = if (item.kind == Kind.CALL) mint else amber
-    if (reading == null) { Label(name(item),color,12); return }
-    key(reading) {
-        val ms by produceState(SystemClock.elapsedRealtime(),reading) {
-            while (isActive) {
-                val now = SystemClock.elapsedRealtime()
-                value = now
-                val wait = reading.nextDelay(now)
-                if (wait == 0L) break
-                delay(wait)
-            }
+    val now = clockTime(item.clock)
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        when (item.kind) {
+            Kind.TIMER -> Ring(item,now,26)
+            Kind.CALL -> Phone()
+            else -> Signal(item)
         }
-        val seconds by remember(reading) { derivedStateOf { reading.seconds(ms) } }
-        val text = LiveClock.format(seconds)
-        Label(if (reading.paused) "Ⅱ $text" else text,color,if (text.length>5) min(size,12) else size)
+        item.compactValue(now)?.let { Number(it,tint(item),size) }
     }
 }
 
 @Composable
-internal fun CoverArt(item: LiveItem, waveFallback: Boolean = true) {
+internal fun CoverArt(item: LiveItem) {
     val cover = (item.track?.art as? Cover)?.image
+    val modifier = Modifier.size(25.dp).clip(RoundedCornerShape(6.dp))
     if (cover == null || cover.isRecycled) {
-        if (waveFallback) Wave(item.track?.playing == true)
-        return
-    }
-    Image(remember(cover) { cover.asImageBitmap() },null,
-        modifier = Modifier.size(25.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Crop)
+        Canvas(modifier.background(Color(0xFF242329))) {
+            drawCircle(Color(0xFF46424F),size.minDimension*.37f)
+            drawCircle(lilac,size.minDimension*.13f)
+            drawCircle(Color.Black,size.minDimension*.05f)
+        }
+    } else Image(remember(cover) { cover.asImageBitmap() },null,modifier,contentScale=ContentScale.Crop)
 }
 
 @Composable
-private fun ClockMark() {
-    Canvas(Modifier.size(15.dp)) {
-        drawCircle(amber, size.minDimension*.43f,style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
-        drawLine(amber,center,center-Offset(0f,size.height*.27f),1.4.dp.toPx(),StrokeCap.Round)
-        drawLine(amber,center,center+Offset(size.width*.2f,size.height*.1f),1.4.dp.toPx(),StrokeCap.Round)
-    }
-}
-
-// A playback indicator, not microphone capture. Animatable is read in the draw phase only.
-@Composable
-private fun Wave(playing: Boolean) {
-    val amplitude = remember { Animatable(0f) }
-    LaunchedEffect(playing) {
-        if (!playing) amplitude.animateTo(0f,spring(stiffness=340f))
-        else while (isActive) {
-            amplitude.animateTo(1f,spring(.76f,245f))
-            amplitude.animateTo(.05f,spring(.81f,365f))
-            delay(32)
+private fun Ring(item: LiveItem,now: Long,diameter: Int = 20) {
+    val seconds = item.clock?.seconds(now)
+    val ended = item.face==Face.TIMER && seconds==0L
+    val fraction = when {
+        item.percent!=null -> (item.percent ?: 0)/100f
+        seconds == null -> 1f
+        item.face == Face.STOPWATCH -> (seconds%60)/60f
+        else -> seconds.toFloat()/(item.durationSec ?: seconds).coerceAtLeast(1L)
+    }.coerceIn(0f,1f)
+    val arc by animateFloatAsState(fraction,spring(.72f,390f),label="남은 시간")
+    val blink = remember { Animatable(1f) }
+    LaunchedEffect(ended) {
+        blink.snapTo(1f)
+        if (ended) repeat(4) {
+            blink.animateTo(.3f,spring(.71f,390f))
+            blink.animateTo(1f,spring(.71f,390f))
         }
     }
-    Canvas(Modifier.size(24.dp,20.dp).graphicsLayer()) {
-        for (i in 0..4) {
-            val x = size.width*(i+.5f)/5
-            val height = if (playing) .16f + .82f * abs(sin(amplitude.value*3.2f+i*1.8f)) else .14f
-            val r = size.height * height * .45f
-            drawLine(lilac, Offset(x,center.y-r),Offset(x,center.y+r),2.4.dp.toPx(),StrokeCap.Round)
-        }
+    Canvas(Modifier.size(diameter.dp).graphicsLayer { alpha=blink.value }) {
+        val color = tint(item)
+        val line = Stroke(1.8.dp.toPx(),cap=StrokeCap.Round)
+        val r = (size.minDimension-line.width).coerceAtLeast(0f)/2
+        drawCircle(color.copy(.25f),r,style=line)
+        drawArc(color,-90f,if (ended) 360f else arc*360f,false,center-Offset(r,r),Size(2*r,2*r),style=line)
     }
 }
 
 @Composable
-private fun Playback(item: LiveItem,perform: Action) {
-    val command = item.controls.firstOrNull { it == Control.PLAY || it == Control.PAUSE }
-    if (command == null) Wave(item.track?.playing == true) else ActionButton(item.key,command,perform)
-}
-
-@Composable
-private fun ActionButton(id: String,command: Control,perform: Action) {
-    val view = LocalView.current
-    val label = when(command) {
-        Control.PAUSE -> "일시정지"
-        Control.PLAY -> "재생"
-        Control.ANSWER -> "전화 받기"
-        Control.DECLINE -> "수신 거절"
-        Control.END -> "통화 종료"
-        else -> return
-    }
-    val bg = when (command) {
-        Control.ANSWER -> Color(0xFF1CA861)
-        Control.DECLINE, Control.END -> Color(0xFFDF3B48)
-        else -> Color(0xFF292833)
-    }
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Canvas(Modifier.size(38.dp).semantics { contentDescription = label }
-        .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
-            if (perform(id,command)) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-        }.padding(4.dp).clip(CircleShape).background(bg)) {
+private fun Phone(diameter: Int = 19) {
+    Canvas(Modifier.size(diameter.dp)) {
         val d = size.minDimension
-        when (command) {
-            Control.PLAY -> drawPath(Path().apply {
-                moveTo(.39f*d,.29f*d); lineTo(.73f*d,.50f*d); lineTo(.39f*d,.71f*d); close()
-            },Color.White)
-            Control.PAUSE -> for (i in 0..1) drawRoundRect(Color.White,
-                Offset((.34f+.21f*i)*d,.31f*d),Size(.11f*d,.38f*d),CornerRadius(d*.025f))
-            else -> {
-                val answer = command == Control.ANSWER
-                val a = if (answer) Offset(.30f*d,.32f*d) else Offset(.28f*d,.56f*d)
-                val b = if (answer) Offset(.68f*d,.70f*d) else Offset(.72f*d,.56f*d)
-                drawPath(Path().apply {
-                    moveTo(a.x,a.y);quadraticTo(if (answer) d*.29f else d*.5f,if (answer) d*.65f else d*.31f,b.x,b.y)
-                }, Color.White,style = androidx.compose.ui.graphics.drawscope.Stroke(d*.09f,cap = StrokeCap.Round))
-                drawCircle(Color.White,.086f*d,a); drawCircle(Color.White,.086f*d,b)
+        val p = Path().apply {
+            moveTo(.1f*d,.1f*d)
+            lineTo(.32f*d,.08f*d)
+            lineTo(.42f*d,.33f*d)
+            lineTo(.3f*d,.45f*d)
+            quadraticTo(.39f*d,.61f*d,.55f*d,.7f*d)
+            lineTo(.67f*d,.58f*d)
+            lineTo(.92f*d,.68f*d)
+            lineTo(.9f*d,.9f*d)
+            cubicTo(.62f*d,1.04f*d,-.04f*d,.38f*d,.1f*d,.1f*d)
+            close()
+        }
+        drawPath(p,mint)
+    }
+}
+
+@Composable
+internal fun BreathingDot(color: Color) {
+    val phase = rememberInfiniteTransition(label="신호")
+    val alpha by phase.animateFloat(.35f,1f,infiniteRepeatable(tween(950),RepeatMode.Reverse),label="호흡")
+    Canvas(Modifier.size(14.dp)) {
+        drawCircle(color.copy(alpha*.24f))
+        drawCircle(color.copy(alpha),size.minDimension*.31f)
+    }
+}
+
+@Composable
+private fun Signal(item: LiveItem) {
+    when {
+        item.face != Face.PROGRESS -> BreathingDot(tint(item))
+        item.percent != null -> Ring(item,0)
+        else -> Canvas(Modifier.size(17.dp)) {
+            val d = size.minDimension
+            if (item.navigation) drawPath(Path().apply {
+                moveTo(d,0f); lineTo(d*.61f,d); lineTo(d*.46f,d*.54f); lineTo(0f,d*.4f); close()
+            },lilac)
+            else {
+                drawRoundRect(lilac,cornerRadius=CornerRadius(d*.18f))
+                drawLine(Color.Black,Offset(d*.43f,0f),Offset(d*.43f,d*.39f),d*.14f)
             }
         }
     }
