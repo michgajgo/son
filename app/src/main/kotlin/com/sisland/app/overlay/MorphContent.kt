@@ -13,9 +13,13 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import com.sisland.app.state.CardStyle
+import com.sisland.app.state.Mini
 import com.sisland.app.state.cardStyle
 import androidx.compose.ui.unit.*
 import com.sisland.app.activity.*
@@ -118,8 +122,9 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
     val scaleNow = pressScale
     val pullNow = stretch
     SideEffect { squish(scaleNow,pullNow) }
-    val fade by animateFloatAsState(if (scene.pulseClosing) 0f else 1f,tween(100),label="알림 닫기")
-    val drop = remember(scene.pulse) { Animatable(if (scene.pulse!=null && !scene.pulseExpanded) 0f else 1f) }
+    val keepLight=scene.pulse?.type==Mini.TORCH_ON
+    val fade by animateFloatAsState(if (scene.pulseClosing && !keepLight) 0f else 1f,tween(100),label="알림 닫기")
+    val drop = remember(scene.pulse) { Animatable(if (scene.pulse!=null && !scene.pulseExpanded && !scene.torchBanner) 0f else 1f) }
     LaunchedEffect(drop) { drop.animateTo(1f,spring(.66f,390f)) }
     val ids = scene.items.map { it.key }
     var dismiss by remember(ids,scene.expanded?.key) { mutableStateOf<Pair<String,Float>?>(null) }
@@ -139,7 +144,7 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                 val active = current
                 val index = frame().indexAt(origin.left+down.position.x,active.items.size)
                 val item = active.expanded ?: active.items.getOrNull(index)
-                if (item==null && pulse==null) return@awaitEachGesture
+                if (item==null && pulse==null && !active.idleTorch) return@awaitEachGesture
                 if (down.isConsumed || dismiss != null) return@awaitEachGesture
                 val id = item?.key ?: "pulse"
                 if (pulse!=null) actions.event(pulse,PulseAction.DOWN)
@@ -149,7 +154,7 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                 var moved = Offset.Zero
                 var ignored = false
                 var released = false
-                val slop = viewConfiguration.touchSlop
+                val slop = max(viewConfiguration.touchSlop,12.dp.toPx())
                 val threshold = 38.dp.toPx()*100f/active.sensitivity.coerceIn(60,160)
                 val stationary = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis.coerceAtMost(350L)) {
                     while (true) {
@@ -162,10 +167,14 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                     }
                     true
                 } == null
-                if (!ignored && stationary && !active.card && (pulse==null || pulse.notice!=null)) {
+                if (!ignored && stationary && !active.card && (pulse==null || pulse.notice!=null || pulse.type==Mini.TORCH_ON)) {
                     pressed = null
                     view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                    if (pulse!=null) actions.event(pulse,PulseAction.EXPAND) else actions.expand(id)
+                    when {
+                        active.idleTorch -> actions.perform(TorchState.KEY,Control.OPEN,0)
+                        pulse!=null -> actions.event(pulse,PulseAction.EXPAND)
+                        else -> actions.expand(id)
+                    }
                     return@awaitEachGesture
                 }
                 // A slow drag must never be reclassified as a long press.
@@ -181,7 +190,7 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                 pressed = null
                 drag = 0f
                 when {
-                    ignored -> Unit
+                    ignored || active.idleTorch -> Unit
                     pulse!=null && (abs(moved.x)>threshold || moved.y < -threshold*.50f) -> {
                         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                         actions.event(pulse,PulseAction.DISMISS)
@@ -195,7 +204,8 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         dismiss = id to sign(moved.x)
                     }
-                    !dragging && moved.getDistance()<=slop && active.expanded==null -> actions.perform(id,Control.OPEN,0)
+                    !dragging && moved.getDistance()<=slop && (active.expanded==null || Control.OPEN in active.expanded.controls) ->
+                        actions.perform(id,Control.OPEN,0)
                 }
                 } finally {
                     if (pulse!=null) actions.event(pulse,PulseAction.UP)
@@ -243,6 +253,10 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                             val pop = if (scene.pulse == null) 1f else 1f+.06f*sin(PI.toFloat()*arrival)
                             scaleX = factor*bounce*(.72f+.28f*alpha)*pop
                             scaleY = scaleX
+                            if (index==0 && (scene.torchBanner || scene.torchCompact)) {
+                                // Anchor the illuminated lens to the moving left cap throughout contraction.
+                                translationX += (bounds.width*scaleX-b.width)*.5f
+                            }
                         }
                     }
                 }
@@ -254,6 +268,10 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
         val primary = if (scene.pulse!=null) "pulse" else expanded?.key ?: if (body.size > 1) dismiss?.first ?: pressed ?: body.first().key
             else body.firstOrNull()?.key
         Slot(0,target.main.box,primary) {
+            if (scene.torchBanner || scene.torchCompact) {
+                TorchContent(scene.torchCompact || keepLight,scene.pulse?.caption,scene.pulseClosing)
+                return@Slot
+            }
             key(expanded?.key,scene.pulse,body.map { it.key to it.face }) {
                 when {
                     expanded!=null -> ExpandedCard(expanded,scene.morph.header,actions)
@@ -277,5 +295,49 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
         }
         Bubble(1,target.bubble)
         Bubble(2,target.opposite)
+    }
+}
+
+/** Transient artwork only: the system still owns the actual application window. */
+@Composable
+internal fun AppHandoff(scene: Scene, window: Bounds) {
+    var prior by remember { mutableStateOf(scene) }
+    val allowed=!scene.locked && !scene.previewing && scene.pulse==null
+    var sprite by remember(scene.inApp,allowed) { mutableStateOf<LiveItem?>(null) }
+    var anchor by remember { mutableStateOf(Offset.Zero) }
+    val position=remember { Animatable(0f) }
+    val old=prior
+    LaunchedEffect(scene.inApp,allowed) {
+        if (!allowed || old.locked || old.previewing || old.pulse!=null || old.inApp==scene.inApp) return@LaunchedEffect
+        val departing=old.items.firstOrNull { it.key in scene.inApp }
+        val item=departing ?: scene.items.firstOrNull { it.key in old.inApp } ?: return@LaunchedEffect
+        val source=if (departing!=null) old else scene
+        val frame=source.morph.target
+        val bubble=when (source.items.indexOf(item)) { 1 -> frame.bubble; 2 -> frame.opposite; else -> null }
+        val b=frame.main.box
+        val slot=source.morph.layout.gapStart.coerceIn(b.left,b.right)
+        anchor=Offset(bubble?.centerX ?: (b.left+slot)/2f,bubble?.centerY ?: b.centerY)
+        val opening=departing!=null
+        position.snapTo(if (opening) 0f else 1f)
+        sprite=item
+        if (opening) position.animateTo(1f,tween(215,easing=FastOutLinearInEasing))
+        else position.animateTo(0f,spring(.73f,390f))
+        sprite=null
+    }
+    SideEffect { prior=scene }
+    val item=sprite ?: return
+    val u=scene.morph.layout.screen.width/393f
+    CompositionLocalProvider(LocalDensity provides Density(u.coerceAtLeast(.5f))) {
+        Box(Modifier.size(25.dp).graphicsLayer {
+            val t=position.value
+            translationX=anchor.x-window.left-size.width/2f+t*(window.width/2f-anchor.x)
+            translationY=anchor.y-window.top-size.height/2f+t*48f*u
+            scaleX=1f+.8f*t; scaleY=scaleX
+            alpha=(1f-t).coerceIn(0f,1f)
+            val blur=t*u*2.5f
+            renderEffect=if (android.os.Build.VERSION.SDK_INT>=31 && blur>.5f) BlurEffect(blur,blur) else null
+        }.clip(RoundedCornerShape(6.dp)).background(Color.Black),contentAlignment=Alignment.Center) {
+            if (item.kind==Kind.MEDIA) CoverArt(item) else Badge(item,false)
+        }
     }
 }

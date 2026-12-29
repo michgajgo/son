@@ -6,6 +6,7 @@ import com.sisland.app.activity.*
 fun Int.bannerRange() = coerceIn(2000,8000)
 fun Mini.dwell(o: Options): Long = when (this) {
     Mini.NOTICE -> o.noticeMs.bannerRange().toLong()
+    Mini.TORCH_ON,Mini.TORCH_OFF -> if (o.referenceEvents) 1820L else o.eventMs.bannerRange().toLong()
     Mini.UNLOCK -> 760
     Mini.UNLOCK_CHECK -> 1350
     else -> o.eventMs.bannerRange().toLong()
@@ -30,6 +31,7 @@ fun statusTime(hour: Int, minute: Int, clock24: Boolean): String {
 
 val Mini.widthPoints: Float get() = when (this) {
     Mini.CHARGE, Mini.LOW -> 358f
+    Mini.TORCH_ON,Mini.TORCH_OFF -> 210f
     Mini.SILENT, Mini.VIBRATE, Mini.SOUND -> 232f
     Mini.HEADSET, Mini.RECORD, Mini.SCREEN, Mini.HOTSPOT -> 184f
     Mini.UNLOCK -> 166f
@@ -51,14 +53,15 @@ fun LiveItem.cardStyle() = when (face) {
 }
 
 /** Keep music on the camera and let a running timer detach. Do not expose metadata on the keyguard. */
-fun ActivityQueue.presented(locked: Boolean): List<LiveItem> {
-    val ranked = ordered.sortedBy {
+fun ActivityQueue.presented(locked: Boolean, inApp: Set<String> = emptySet()): List<LiveItem> {
+    val ranked = ordered.filter { locked || it.key !in inApp || it.face==Face.INCOMING }.sortedBy {
         when {
             it.kind == Kind.CALL -> 0
             it.kind == Kind.MEDIA && it.track?.playing == true -> 1
             it.kind == Kind.TIMER -> 2
-            it.kind == Kind.MEDIA -> 3
-            else -> 4
+            it.face == Face.TORCH -> 3
+            it.kind == Kind.MEDIA -> 4
+            else -> 5
         }
     }.take(3)
     if (!locked) return ranked

@@ -2,6 +2,7 @@ package com.sisland.app.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sisland.app.geometry.*
@@ -25,17 +27,21 @@ import kotlin.math.*
 
 fun Modifier.semanticsLabel(label: String) = semantics { contentDescription = label }
 
+private fun IslandState.previewPill(mode: Preview): Pill? {
+    val m=measurement ?: return null
+    val idle=PillBoundsCalculator.calculate(m,calibration,options.preset.scale) ?: return null
+    return if (mode==Preview.IDLE) idle else Morph.make(idle,m,1,mode==Preview.EXPANDED,false,options,calibration).target.main
+}
+
 @Composable
-fun PillPreview(s: IslandState, guides: Boolean) {
+fun PillPreview(s: IslandState, guides: Boolean, mode: Preview = Preview.IDLE) {
     val m = s.measurement
     val hole = m?.hole
-    val c = s.calibration
-    val scale = s.options.preset.scale
-    val pill = m?.let { PillBoundsCalculator.calculate(it,c,scale) }
+    val pill = s.previewPill(mode)
     val caption = when {
         m != null && !m.screen.portrait -> "세로 화면에서 측정해 주세요"
         pill == null -> "카메라 영역을 찾지 못했어요"
-        else -> "기본 알약 미리보기  ·  ${pill.box.width} × ${pill.box.height}px"
+        else -> "${pill.box.width} × ${pill.box.height}px  ·  화면 위에서 ${pill.box.top}px"
     }
     Box(Modifier.fillMaxWidth().height(if (guides) 164.dp else 194.dp).clip(Panel)
         .background(Brush.verticalGradient(listOf(Color(0xFFBCD9FF), Color(0xFFECF5FF))))) {
@@ -86,7 +92,7 @@ fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () ->
         onPauseOrDispose { controller.previewMode(null) }
     }
     val real = s.accessibilityReady && s.permissions.accessibility
-    if (!real) PillPreview(s, true)
+    if (!real) PillPreview(s, true,mode)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Preview.entries.forEach { entry ->
             FilterChip(mode == entry, {
@@ -128,21 +134,62 @@ fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () ->
                 IconButton({ step(1) },Modifier.semanticsLabel("$title 1 늘리기"),enabled=value<range.last) { Text("+",fontSize=24.sp) }
             }
         }
+        val shape = s.previewPill(mode) ?: return@Column
+        val y = shape.box.top
+        val bottom = (m.screen.height-shape.box.height).coerceAtLeast(0)
+        val fineLimit = m.screen.px(100).coerceAtMost(bottom)
+        var whole by rememberSaveable(mode,m.screen.profile) { mutableStateOf(y>fineLimit) }
+        var fineStart by rememberSaveable(mode,m.screen.profile) { mutableIntStateOf(0) }
+        var draft by rememberSaveable(mode,m.screen.profile) { mutableStateOf<String?>(null) }
+        fun moving(top: Int) = when (mode) {
+            Preview.IDLE -> c.copy(idleTopPx=top,y=0)
+            Preview.ACTIVE -> c.copy(activeTopPx=top,activeY=0)
+            Preview.EXPANDED -> c.copy(expandedTopPx=top,top=0)
+        }
+        val name = when (mode) { Preview.IDLE -> "기본"; Preview.ACTIVE -> "활동"; Preview.EXPANDED -> "확장" }
+        val start=fineStart.coerceIn(0,bottom-fineLimit)
+        val fine=start..start+fineLimit
+        val fullRange=whole || y !in fine
+        if (bottom>0) control("$name 세로 위치 Y",y,if (fullRange) 0..bottom else fine,"px",::moving)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+            TextButton(onClick={
+                if (fullRange) fineStart=(y-fineLimit/2).coerceIn(0,bottom-fineLimit)
+                whole=!fullRange
+            }) { Text(if (fullRange) "정밀 조정" else "전체 화면 범위") }
+            TextButton(onClick={ draft=if (draft==null) y.toString() else null }) { Text(if (draft==null) "숫자 입력" else "취소") }
+            TextButton(onClick={
+                controller.adjust(moving(-1)); controller.save(); whole=false; fineStart=0; draft=null
+            }) { Text("자동 정렬") }
+        }
+        draft?.let { text ->
+            val value=text.toIntOrNull()?.takeIf { it in 0..bottom }
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(text,{ input -> if (input.length<=5 && input.all { it in '0'..'9' }) draft=input },
+                    Modifier.weight(1f),label={ Text("화면 위에서 0~${bottom}px") },singleLine=true,
+                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=text.isNotEmpty() && value==null)
+                Button(onClick={
+                    if (value!=null) {
+                        controller.adjust(moving(value)); controller.save(); draft=null; whole=false
+                        fineStart=(value-fineLimit/2).coerceIn(0,bottom-fineLimit)
+                    }
+                },enabled=value!=null) { Text("적용") }
+            }
+        }
+        Detail(if (shape.manualY) "직접 지정 · 화면 위에서 ${y}px 아래에 있어요. 카메라와 떨어져도 이 위치를 유지해요."
+            else "카메라에 자동 정렬 중이에요. 세로 위치를 바꾸면 지정한 높이에 고정돼요.")
+        HorizontalDivider(Modifier.padding(vertical=14.dp))
         if (mode == Preview.EXPANDED) {
             control("좌우 여백",c.margin,0..40,"dp") { c.copy(margin=it) }
             control("카드 높이",c.cardHeight,120..280,"dp") { c.copy(cardHeight=it) }
-            control("상단 위치",c.top,0..24,"dp") { c.copy(top=it) }
             control("모서리 반경",c.corner,20..52,"dp") { c.copy(corner=it) }
         } else {
-            control("최소 상단 여백",c.floatingTopGap,0..20,"dp") { c.copy(floatingTopGap=it) }
+            if (!shape.manualY) control("자동 정렬 최소 여백",c.floatingTopGap,0..20,"dp") { c.copy(floatingTopGap=it) }
             if (mode == Preview.ACTIVE) {
                 control("활동 너비",c.activeWidth,40..260,"%") { c.copy(activeWidth=it) }
                 control("활동 높이",c.activeHeight,40..260,"%") { c.copy(activeHeight=it) }
-                control("활동 세로 위치 Y",c.activeY,-80..80,"px") { c.copy(activeY=it) }
             } else {
                 control("기본 너비", c.width, 40..260, "%") { c.copy(width = it) }
                 control("기본 높이", c.height, 40..260, "%") { c.copy(height = it) }
-                control("기본 세로 위치 Y", c.y, -80..80, "px") { c.copy(y = it) }
             }
             control("가로 위치 X", c.x, -80..80, "px") { c.copy(x = it) }
             control("모서리 둥글기", c.round, 0..100, "%") { c.copy(round = it) }
@@ -150,5 +197,5 @@ fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () ->
         }
     }
     TextButton(onClick=retry) { Text("카메라 위치 다시 측정") }
-    Detail("기본과 활동의 너비·높이·세로 위치를 따로 저장해요. 상단 여백은 공통이며 카메라가 밖으로 나오면 자동으로 줄어들어요.")
+    Detail("기본·활동·확장 위치는 화면 해상도별로 따로 저장해요. 추천 비율로 복원하면 모두 자동 정렬로 돌아가요.")
 }

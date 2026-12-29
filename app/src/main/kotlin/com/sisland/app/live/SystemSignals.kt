@@ -5,7 +5,6 @@ import android.bluetooth.BluetoothHeadset
 import android.content.*
 import android.content.pm.PackageManager
 import android.media.*
-import android.hardware.camera2.CameraManager
 import android.os.*
 import androidx.core.content.ContextCompat
 import com.sisland.app.state.*
@@ -74,25 +73,6 @@ class SystemSignals(private val context: Context, private val life: OverlaySessi
             life.onClose { audio.unregisterAudioRecordingCallback(mic) }
         }
         watchHeadsetBattery()
-        watchTorch()
-    }
-    private fun watchTorch() {
-        val cameras = context.getSystemService(CameraManager::class.java) ?: return
-        val torch = object : CameraManager.TorchCallback() {
-            private val enabled = mutableSetOf<String>()
-            override fun onTorchModeChanged(cameraId: String, on: Boolean) {
-                if (life.closed) return
-                val before = enabled.isNotEmpty()
-                if (on) enabled.add(cameraId) else enabled.remove(cameraId)
-                if (before != enabled.isNotEmpty())
-                    mini(if (before) Pulse(Mini.TORCH_OFF,"끔") else Pulse(Mini.TORCH_ON,"켬"))
-            }
-            override fun onTorchModeUnavailable(cameraId: String) { enabled.remove(cameraId) }
-        }
-        runCatching {
-            cameras.registerTorchCallback(torch,handler)
-            life.onClose { cameras.unregisterTorchCallback(torch) }
-        }
     }
 
     @Suppress("DEPRECATION")

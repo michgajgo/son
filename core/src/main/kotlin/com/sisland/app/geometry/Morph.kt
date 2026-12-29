@@ -47,31 +47,35 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
     companion object {
         fun make(base: Pill, m: Measurement, count: Int, expanded: Boolean, mini: Boolean, opts: Options,
                  calibration: Calibration = Calibration(), style: CardStyle = CardStyle.FULL,
-                 event: Mini? = null): Morph {
+                 event: Mini? = null, torchOnly: Boolean = false): Morph {
             val s = m.screen
             val c = calibration.safe()
             val h = requireNotNull(m.hole)
-            val raw = LiveLayout.make(base,m,if (mini) 1 else count.coerceAtMost(1),!mini,c,opts.preset.scale,split=count>1 && !mini,eventWidth=event?.widthPoints)
+            val raw = LiveLayout.make(base,m,if (mini) 1 else count.coerceAtMost(1),!mini,c,opts.preset.scale,
+                split=count>1 && !mini,eventWidth=event?.widthPoints,torchOnly=torchOnly)
             val top = s.px(c.top).coerceIn(raw.minTop,h.top)
-            val header = max(s.px(32)-top,h.bottom-top+s.px(4)).coerceAtLeast(0)
+            fun header(body: Pill) = maxOf(s.px(10),s.px(32)-body.box.top,h.bottom-body.box.top+s.px(4))
+                .coerceAtMost(body.box.height)
             if (event == Mini.UNLOCK_CHECK) {
                 val size = s.points(126f).coerceIn(1,min(s.width,s.height))
-                val tile = PillBoundsCalculator.fit(s,h,raw.minTop,size,size,h.centerX,s.points(4f),s.points(35f).toFloat())
-                return Morph(raw.copy(target=tile),Frame(tile),header.coerceAtMost(size))
+                val tile = PillBoundsCalculator.fit(s,h,raw.minTop,size,size,h.centerX,s.points(4f),s.points(35f).toFloat(),c.activeTopPx)
+                return Morph(raw.copy(target=tile),Frame(tile),header(tile))
             }
             if ((expanded && style!=CardStyle.FULL) || event==Mini.SAVED) {
                 val left = s.points(10f).coerceIn(0,(s.width-1)/2)
                 val y = s.points(4f).coerceIn(raw.minTop,h.top)
                 val height = s.points(84f).coerceIn(1,s.height-y)
-                val body = PillBoundsCalculator.fit(s,h,raw.minTop,s.width-2*left,height,s.width/2f,y,height/2f)
-                return Morph(raw.copy(target=body),Frame(body),header.coerceAtMost(height))
+                val body = PillBoundsCalculator.fit(s,h,raw.minTop,s.width-2*left,height,s.width/2f,y,height/2f,
+                    if (expanded) c.expandedTopPx else c.activeTopPx)
+                return Morph(raw.copy(target=body),Frame(body),header(body))
             }
             if (expanded) {
                 val left = s.px(c.margin).coerceIn(0,(s.width-1)/2)
                 val height = s.px(c.cardHeight).coerceIn(1,s.height-top)
-                val body = PillBoundsCalculator.fit(s,h,raw.minTop,s.width-2*left,height,s.width/2f,top,s.px(c.corner).toFloat())
-                return Morph(raw.copy(target=body),Frame(body),header.coerceAtMost(height))
+                val body = PillBoundsCalculator.fit(s,h,raw.minTop,s.width-2*left,height,s.width/2f,top,s.px(c.corner).toFloat(),c.expandedTopPx)
+                return Morph(raw.copy(target=body),Frame(body),header(body))
             }
+            val header = header(raw.target)
             if (mini || count < 2) return Morph(raw,Frame(raw.target),header)
             val b = raw.target.box
             val gap = max(1,s.points(6f))

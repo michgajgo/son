@@ -26,6 +26,8 @@ class MusicSessions(private val context: Context, private val component: Compone
         guarded { sync(list.orEmpty()) }
     }
     private var selected: Player? = null
+    val packageName get() = selected?.controller?.packageName
+    val sessionActivity get() = runCatching { selected?.controller?.sessionActivity }.getOrNull()
     private var artJob: Job? = null
     private var cover: Cover? = null
     private var last: LiveItem? = null
@@ -144,7 +146,8 @@ class MusicSessions(private val context: Context, private val component: Compone
             if (p.actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L) add(Control.PREVIOUS)
             if (p.actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L) add(Control.NEXT)
             if (p.duration > 0 && p.actions and PlaybackState.ACTION_SEEK_TO != 0L) add(Control.SEEK)
-            if (p.controller.sessionActivity != null || context.packageManager.getLaunchIntentForPackage(p.controller.packageName) != null) add(Control.OPEN)
+            // Opening is resolved on tap, not when metadata happens to arrive.
+            add(Control.OPEN)
         }
         val item = LiveItem("music",Kind.MEDIA,SystemClock.elapsedRealtime(), face = Face.MUSIC,
             controls = controls, track = Track(p.title,p.playing,cover,p.duration,p.position,p.updated,p.speed))
@@ -161,11 +164,6 @@ class MusicSessions(private val context: Context, private val component: Compone
                 Control.PREVIOUS -> actions.skipToPrevious()
                 Control.NEXT -> actions.skipToNext()
                 Control.SEEK -> actions.seekTo(value.coerceIn(0L,player.duration))
-                Control.OPEN -> {
-                    val intent = player.controller.sessionActivity
-                    if (intent != null) intent.send() else context.startActivity(
-                        context.packageManager.getLaunchIntentForPackage(player.controller.packageName) ?: return false)
-                }
                 else -> return false
             }
             true

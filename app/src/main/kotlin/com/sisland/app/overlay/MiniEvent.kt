@@ -48,6 +48,53 @@ private fun Caption(text: String, color: Color) {
 }
 
 @Composable
+internal fun TorchContent(on: Boolean, caption: String?, closing: Boolean) {
+    val reveal=remember(caption) { Animatable(0f) }
+    LaunchedEffect(caption,closing) {
+        if (caption==null) return@LaunchedEffect
+        if (closing) reveal.animateTo(0f,tween(100)) else {
+            delay(if (on) 180L else 230L)
+            reveal.animateTo(1f,tween(240))
+        }
+    }
+    Row(Modifier.fillMaxSize().padding(start=7.dp,end=14.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.SpaceBetween) {
+        TorchIcon(on,30.dp,animateLight=true)
+        if (caption!=null) Box(Modifier.graphicsLayer {
+            alpha=reveal.value
+            translationY=(1f-alpha)*size.height*.35f
+        }) { Caption(caption,if (on) Color.White else Color.LightGray) }
+    }
+}
+
+@Composable
+internal fun TorchIcon(on: Boolean, diameter: Dp, animateLight: Boolean=false) {
+    val lightLevel = remember { Animatable(if (on && !animateLight) 1f else 0f) }
+    LaunchedEffect(on) {
+        if (animateLight) delay(if (on) 150L else 230L)
+        lightLevel.animateTo(if (on) 1f else 0f,tween(if (on) 310 else 130))
+    }
+    Canvas(Modifier.size(diameter)) {
+        scale(size.minDimension/32f,pivot=Offset.Zero) {
+            val p=lightLevel.value.coerceIn(0f,1f)
+            val ink=lerp(Color(0xFF909096),Color.White,p)
+            if (p>0f) {
+                val light=Offset(16f,9f)
+                drawCircle(Brush.radialGradient(listOf(Color.White,Color(0xB2D9CFFF),Color(0x00AE8CFF)),light,14f),
+                    radius=14f,center=light,alpha=p)
+                drawRoundRect(Color.White.copy(alpha=.88f*p),Offset(10f,5.8f),Size(12f,2.3f),CornerRadius(1.2f))
+            }
+            drawRoundRect(ink,Offset(10.5f,8.6f),Size(11f,4f),CornerRadius(1.2f))
+            drawPath(Path().apply {
+                moveTo(10.5f,13.6f); lineTo(21.5f,13.6f); lineTo(19.2f,17.4f)
+                lineTo(19.2f,27f); quadraticTo(16f,29f,12.8f,27f); lineTo(12.8f,17.4f); close()
+            },ink)
+            drawCircle(Color(0xFF50505C),1.4f,Offset(16f,19.2f))
+        }
+    }
+}
+
+@Composable
 internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
     val progress = remember(pulse) { Animatable(0f) }
     LaunchedEffect(pulse) { progress.animateTo(1f,spring(.66f,365f)) }
@@ -116,19 +163,6 @@ internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
                                     drawLine(Color.Black,Offset(3f,3f),end,4.5f,StrokeCap.Round)
                                     drawLine(color,Offset(3f,3f),end,2f,StrokeCap.Round)
                                 }
-                            }
-                            type == Mini.TORCH_ON || type == Mini.TORCH_OFF -> {
-                                if (type == Mini.TORCH_ON) {
-                                    drawCircle(Color.White.copy(.19f*p),9f,Offset(12f,5f))
-                                    drawCircle(Color.White.copy(.38f*p),6f,Offset(12f,5f))
-                                }
-                                drawRoundRect(color,Offset(7f,2f),Size(10f,4f),CornerRadius(1.4f))
-                                drawPath(Path().apply {
-                                    moveTo(7f,7f);lineTo(17f,7f);lineTo(15f,11f)
-                                    lineTo(15f,21f);quadraticTo(12f,23f,9f,21f)
-                                    lineTo(9f,11f);close()
-                                },color)
-                                drawCircle(Color.Black,1.3f,Offset(12f,13f))
                             }
                             type == Mini.FOCUS_ON || type == Mini.FOCUS_OFF -> {
                                 rotate((p-1f)*40f,Offset(12f,12f)) {

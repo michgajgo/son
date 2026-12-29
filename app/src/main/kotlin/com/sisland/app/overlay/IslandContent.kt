@@ -64,6 +64,7 @@ internal fun IslandContent(items: List<LiveItem>, layout: LiveLayout, spectrum: 
                 }
                 Kind.TIMER -> Ring(item,now)
                 else -> when (item.face) {
+                    Face.TORCH -> TorchIcon(true,28.dp)
                     Face.RECORD -> RecordingTrace(Modifier.size(32.dp,16.dp))
                     Face.SCREEN -> if (starting) Canvas(Modifier.size(17.dp)) {
                         drawCircle(Color.White, size.minDimension*.42f,style=Stroke(2.2.dp.toPx()))
@@ -78,6 +79,7 @@ internal fun IslandContent(items: List<LiveItem>, layout: LiveLayout, spectrum: 
                 for (other in items.drop(1)) key(other.key) { Badge(other,spectrum) }
             } else when {
                 item.kind == Kind.CALL -> RecordingTrace(Modifier.size(28.dp,12.dp),mint)
+                item.face == Face.TORCH -> Unit
                 item.kind == Kind.MEDIA -> Wave(item.track?.playing == true,spectrum)
                 item.compactValue(now) != null -> Number(item.compactValue(now)!!,if (starting) Color.White else tint(item),14)
                 item.kind == Kind.PROGRESS -> BreathingDot(tint(item))
@@ -235,6 +237,7 @@ internal fun BreathingDot(color: Color) {
 @Composable
 private fun Signal(item: LiveItem) {
     when {
+        item.face == Face.TORCH -> TorchIcon(true,28.dp)
         item.face != Face.PROGRESS -> BreathingDot(tint(item))
         item.percent != null -> Ring(item,0)
         else -> Canvas(Modifier.size(17.dp)) {

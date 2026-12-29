@@ -1,6 +1,7 @@
 package com.sisland.app.state
 
 import com.sisland.app.activity.ActivityQueue
+import com.sisland.app.activity.TorchState
 import com.sisland.app.geometry.*
 
 data class Permissions(val accessibility: Boolean = false, val notifications: Boolean = false) {
@@ -20,13 +21,14 @@ data class IslandState(
     val options: Options = Options(), val pulse: Pulse? = null, val hasBackup: Boolean = false,
     val restarted: Boolean = false, val drift: Int = 0,
     val userEnabled: Boolean = false, val preview: Preview? = null, val keyguard: Boolean = false,
-    val pulseExpanded: Boolean = false, val pulseClosing: Boolean = false
+    val pulseExpanded: Boolean = false, val pulseClosing: Boolean = false, val torch: TorchState = TorchState()
 ) {
     val active get() = phase == Phase.STARTING || phase == Phase.RUNNING
     val shouldRestore get() = userEnabled && loaded && phase == Phase.OFF && permissions.granted && accessibilityReady
     val connected get() = accessibilityReady && listenerReady
     val visible get() = phase == Phase.RUNNING && reason == null && measurement?.hole != null &&
-        (!keyguard || options.showLocked) && (preview != null || !options.transparent || queue.ordered.isNotEmpty() || pulse != null)
+        (!keyguard || options.showLocked) && (preview != null || !options.transparent || queue.ordered.isNotEmpty() ||
+        pulse != null || options.useStatusStrip(keyguard))
 }
 
 sealed interface IslandEvent {
@@ -52,7 +54,7 @@ object IslandReducer {
                 else -> s.copy(phase = Phase.STARTING, session = s.session + 1, reason = null)
             }
             is IslandEvent.Stop -> s.copy(phase = Phase.OFF, reason = e.reason, pulse = null, pulseExpanded=false, pulseClosing=false, drift = 0, preview = null, keyguard = false,
-                session = if (s.active) s.session + 1 else s.session, queue = ActivityQueue())
+                session = if (s.active) s.session + 1 else s.session, queue = ActivityQueue(),torch=TorchState())
             is IslandEvent.Access -> {
                 val next = s.copy(permissions = e.permissions, accessibilityReady = e.service,
                     listenerReady = e.listener, reason = if (s.reason == Reason.PERMISSION && e.permissions.granted) null else s.reason)

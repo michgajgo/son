@@ -79,15 +79,9 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
     Group("상태바와 잠금화면") {
         OptionSwitch("iOS 상태바 오버레이",o.cleanStatus) { controller.options(o.copy(cleanStatus=it)) }
         if (o.cleanStatus || (o.showLocked && o.cleanLockStatus)) {
-            Column(Modifier.fillMaxWidth().background(Color(0xFFF0F5FF),Panel).padding(14.dp)) {
-                Text("삼성 아이콘이 겹쳐 보여요?",fontWeight=FontWeight.Bold)
-                Detail("Good Lock → QuickStar → 상태 표시줄 아이콘 표시에서 배터리·통신사·알림 아이콘을 끄세요. 시계는 시계 설정에서 숨길 수 있어요. 지원 항목은 One UI 버전에 따라 달라요.")
-                TextButton(onClick={ context.openFirst(
-                    context.packageManager.getLaunchIntentForPackage("com.samsung.android.qstuner"),
-                    context.packageManager.getLaunchIntentForPackage("com.samsung.android.goodlock"),
-                    Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://galaxystore.samsung.com/detail/com.samsung.android.goodlock")))
-                }) { Text("QuickStar · Good Lock 열기") }
-            }
+            OptionSwitch("접근성으로 삼성 상태바 가리기",o.maskStatus) { controller.options(o.copy(maskStatus=it)) }
+            Detail(if (o.maskStatus) "삼성 시계와 아이콘 위에 배경을 깔고 새 상태바를 그려요. 알약 양옆은 그대로 쓸어내릴 수 있어요."
+                else "투명 배경으로 표시해요. 원래 상태바와 겹쳐 보일 수 있어요.")
             OptionSwitch("24시간제",o.clock24) { controller.options(o.copy(clock24=it)) }
             OptionSwitch("통신사 이름 표시",o.carrier) { controller.options(o.copy(carrier=it)) }
             OptionSwitch("Wi-Fi·모바일 데이터 표시",o.networkLabel) { controller.options(o.copy(networkLabel=it)) }
@@ -95,7 +89,7 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
             Choices(listOf("자동","흰색","검정"),o.ink.ordinal) { controller.options(o.copy(ink=StatusInk.entries[it])) }
             if (o.ink==StatusInk.AUTO && o.cleanStatus) {
                 OptionSwitch("상단 밝기에 맞춰 반전",o.sampleBrightness) { controller.options(o.copy(sampleBrightness=it)) }
-                Detail("켜면 화면 전환 시 접근성 화면 캡처로 상단 밝기를 계산한 뒤 즉시 버려요. 저장하거나 전송하지 않아요. 끄거나 캡처할 수 없을 때는 시스템 테마를 따라요.")
+                Detail("켜면 화면이 바뀔 때 접근성 화면 캡처로 상단 배경색과 밝기를 읽고 이미지를 즉시 버려요. 저장하거나 전송하지 않아요. 끄거나 캡처할 수 없을 때는 시스템 테마를 따라요.")
             }
         }
         OptionSwitch("잠금화면에 표시",o.showLocked) { controller.options(o.copy(showLocked=it)) }
@@ -114,7 +108,8 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
     Group("알림과 미니 이벤트") {
         OptionSwitch("일반 알림 배너",o.banners) {controller.options(o.copy(banners=it))}
         DurationSlider("알림 표시 시간",o.noticeMs) { controller.options(o.copy(noticeMs=it)) }
-        DurationSlider("충전·소리 등 미니 이벤트",o.eventMs) { controller.options(o.copy(eventMs=it)) }
+        DurationSlider("충전·소리 등 미니 이벤트",o.eventMs) { controller.options(o.copy(eventMs=it,referenceEvents=false)) }
+        OptionSwitch("손전등 켜짐·꺼짐은 약 2초 표시",o.referenceEvents) { controller.options(o.copy(referenceEvents=it)) }
         Detail("알림을 누르면 앱이 열리고, 길게 누르면 카드가 펼쳐져요. 누르거나 펼쳐 둔 동안에는 사라지지 않아요. 위나 양옆으로 밀어 닫으세요.")
         OptionSwitch("알림 내용 숨기기",o.hideText) {controller.options(o.copy(hideText=it))}
         Detail("끄면 공개 알림의 제목과 펼친 카드의 본문을 볼 수 있어요. 비공개 내용과 인증번호는 숨겨요.")
@@ -151,7 +146,7 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
         Detail("Android는 출력 소리의 주파수 분석에도 마이크 권한을 요구해요. 녹음하거나 저장하지 않아요. 허용하지 않으면 재생 상태에 맞춰 움직여요.")
         OptionSwitch("전체 화면·게임에서 숨기기",o.fullscreen) {controller.options(o.copy(fullscreen=it))}
         OutlinedButton(onClick=apps) { Text("앱별 숨김 설정") }
-        OptionSwitch("활동이 없을 때 완전히 숨기기",o.transparent) {controller.options(o.copy(transparent=it))}
+        OptionSwitch("활동이 없을 때 알약 숨기기",o.transparent) {controller.options(o.copy(transparent=it,torchShortcut=if (it) false else o.torchShortcut))}
         OptionSwitch("번인 방지 미세 이동",o.drift) {controller.options(o.copy(drift=it))}
         if (!nearby) {
             OutlinedButton(onClick={permit.launch(Manifest.permission.BLUETOOTH_CONNECT)}) { Text("주변 기기 허용 · 선택") }

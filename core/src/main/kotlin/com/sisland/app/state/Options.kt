@@ -17,7 +17,8 @@ data class Options(val preset: Preset = Preset.NORMAL, val side: Side = Side.RIG
     val unlockCheck: Boolean = false, val cleanLockStatus: Boolean = false,
     val noticeMs: Int = 4500, val eventMs: Int = 3000, val clock24: Boolean = false,
     val carrier: Boolean = false, val networkLabel: Boolean = true, val ink: StatusInk = StatusInk.AUTO,
-    val sampleBrightness: Boolean = false) {
+    val sampleBrightness: Boolean = false, val maskStatus: Boolean = true,
+    val torchShortcut: Boolean = false, val referenceEvents: Boolean = true) {
     fun useStatusStrip(locked: Boolean) = if (locked) showLocked && cleanLockStatus else cleanStatus
 
     fun visibility(foreground: String, game: Boolean, barsHidden: Boolean, keyboard: Boolean): Reason? = when {

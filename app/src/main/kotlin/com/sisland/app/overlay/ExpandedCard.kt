@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
 import com.sisland.app.state.cardStyle
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 private val labels = mapOf(Control.PLAY to "재생",Control.PAUSE to "일시정지",Control.PREVIOUS to "이전",
     Control.NEXT to "다음",Control.ANSWER to "받기",Control.DECLINE to "거절",Control.END to "종료",
@@ -81,6 +82,27 @@ internal fun ExpandedCard(item: LiveItem,header: Int,actions: Interactions) {
         if (actions.perform(item.key,command,value)) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
     }
     MaterialTheme(colorScheme = darkColorScheme(primary = lilac)) {
+        if (item.torch!=null) {
+            val lamp=requireNotNull(item.torch)
+            val inset=with(LocalDensity.current) { header.toDp() }
+            Column(Modifier.fillMaxSize().padding(start=23.dp,end=23.dp,top=inset,bottom=12.dp),
+                verticalArrangement=Arrangement.SpaceEvenly) {
+                Stagger(20) {
+                    TorchIcon(true,38.dp)
+                    Text("손전등",Modifier.weight(1f),fontSize=18.sp,fontWeight=FontWeight.Bold,color=Color.White)
+                    FilledTonalButton(onClick={ perform(Control.CANCEL) }) { Text("끄기") }
+                    ActionIcon(null,36.dp) { actions.expand(null) }
+                }
+                if (lamp.maximum>1) Stagger(50) {
+                    var level by remember(lamp.strength) { mutableFloatStateOf(lamp.strength.toFloat()) }
+                    Text("밝기 ${level.roundToInt()}",color=Color.White,fontSize=14.sp)
+                    Slider(level,{ level=it },Modifier.weight(1f).semantics { contentDescription="손전등 밝기" },
+                        valueRange=1f..lamp.maximum.toFloat(),steps=(lamp.maximum-2).coerceIn(0,30),
+                        onValueChangeFinished={ perform(Control.SEEK,level.roundToInt().toLong()) })
+                }
+            }
+            return@MaterialTheme
+        }
         if (item.cardStyle()!=CardStyle.FULL) {
             ShortCard(item,actions) { perform(it) }
             return@MaterialTheme

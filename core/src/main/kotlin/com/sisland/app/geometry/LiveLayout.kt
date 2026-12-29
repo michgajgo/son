@@ -6,6 +6,7 @@ import kotlin.math.*
 data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, val gapEnd: Int,
                       val lens: Box, val minTop: Int) {
     fun between(from: Pill, fraction: Float, vertical: Float = fraction): Pill {
+        if (fraction == 0f && vertical == 0f) return from
         if (fraction == 1f && vertical == 1f) return target
         fun mix(a: Int, b: Int) = (a + (b - a) * fraction).roundToInt()
         val a = from.box
@@ -16,12 +17,14 @@ data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, v
         val y = (a.top+(b.top-a.top)*vertical).roundToInt()
         val radius = (from.radius + (target.radius - from.radius) * fraction)
             .coerceIn(0f,min(w,h)/2f)
-        return PillBoundsCalculator.fit(screen,lens,minTop,w,h,a.centerX+(b.centerX-a.centerX)*fraction,y,radius)
+        val manual = if (from.manualY || target.manualY) y.coerceAtLeast(0) else -1
+        return PillBoundsCalculator.fit(screen,lens,minTop,w,h,a.centerX+(b.centerX-a.centerX)*fraction,y,radius,manual)
     }
 
     companion object {
         fun make(base: Pill, m: Measurement, count: Int, interactive: Boolean,
-                 calibration: Calibration = Calibration(), scale: Float = 1f, split: Boolean = false, eventWidth: Float? = null): LiveLayout {
+                 calibration: Calibration = Calibration(), scale: Float = 1f, split: Boolean = false, eventWidth: Float? = null,
+                 torchOnly: Boolean = false): LiveLayout {
             val s = m.screen
             val h = requireNotNull(m.hole)
             val c = calibration.safe()
@@ -33,6 +36,7 @@ data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, v
             val reference = when {
                 !interactive -> eventWidth ?: 172f
                 split -> 150f
+                torchOnly -> 162f
                 count == 1 -> 184f
                 else -> 230f
             }
@@ -40,7 +44,7 @@ data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, v
                 (end-start + (s.points(reference)-(end-start)).coerceAtLeast(0)*(c.wings/100f)) * scale * c.activeWidth/100f
             val height = max(h.height,(s.points(36.67f) * scale * c.activeHeight/100f).roundToInt())
             val body = PillBoundsCalculator.fit(s,h,gap,desired.roundToInt(),height,h.centerX+c.x,
-                (h.centerY+c.activeY-height/2f).roundToInt(),height*c.round/200f)
+                (h.centerY+c.activeY-height/2f).roundToInt(),height*c.round/200f,c.activeTopPx)
             val w = body.box.width
             val x = body.box.left
             val wing = min(w/2, s.points(when {

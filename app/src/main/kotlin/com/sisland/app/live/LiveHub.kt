@@ -1,7 +1,6 @@
 package com.sisland.app.live
 
 import android.app.Notification
-import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.os.SystemClock
@@ -19,6 +18,7 @@ class LiveHub(
     private val publish: (ActivityQueue) -> Unit,
     private val preferences: () -> Options,
     private val mini: (Pulse) -> Unit,
+    private val launch: (String,String,PendingIntent?) -> Boolean,
     private val disconnected: () -> Unit
 ) {
     private val clocks = setOf("com.sec.android.app.clockpackage", "com.samsung.android.app.clockpackage",
@@ -63,6 +63,10 @@ class LiveHub(
             frames.postFrameCallback(flush)
         }
     }
+    fun torch(state: TorchState) {
+        val id=TorchState.KEY
+        update(id,if (state.on) LiveItem(id,Kind.PROGRESS,SystemClock.elapsedRealtime(),face=Face.TORCH,torch=state) else null)
+    }
     fun removed(key: String) {
         val id = notificationKeys.remove(key) ?: return
         pending.remove(id)
@@ -104,12 +108,20 @@ class LiveHub(
             val intent = a.actionIntent ?: continue
             if (intent.creatorPackage == sbn.packageName) actions[control] = intent
         }
-        n.contentIntent?.takeIf { it.creatorPackage == sbn.packageName }?.let { actions[Control.OPEN] = it }
+        // SystemUI sometimes publishes a clock's or dialer's activity on its behalf.
+        val delegated = when {
+            system && clock -> clocks
+            (system || pkg in phones) && phone -> phones
+            else -> emptySet()
+        }
+        val activity=n.contentIntent?.takeIf { it.isActivity && (it.creatorPackage==pkg || it.creatorPackage in delegated) }
+        if (activity!=null) actions[Control.OPEN]=activity
         pending[id] = actions
-        packages[id] = sbn.packageName
-        val canOpen = Control.OPEN in actions || runCatching {
-            source.packageManager.getLaunchIntentForPackage(pkg) != null
-        }.getOrDefault(false)
+        fun launchable(name: String) = runCatching { source.packageManager.getLaunchIntentForPackage(name)!=null }.getOrDefault(false)
+        val destination = activity?.creatorPackage ?: if (delegated.isNotEmpty() && !launchable(pkg))
+            delegated.firstOrNull(::launchable) ?: pkg else pkg
+        packages[id] = destination
+        val canOpen = activity!=null || (Build.VERSION.SDK_INT>=33 && destination!=ActivityPolicy.SYSTEM_UI) || launchable(destination)
         val old = queue.ordered.firstOrNull { it.key == id }
         if (old?.face == Face.INCOMING && item.face != Face.INCOMING && queue.expanded == id) queue=queue.expand(null)
         update(id,item.copy(controls = if (canOpen) actions.keys + Control.OPEN else actions.keys.toSet()))
@@ -283,16 +295,28 @@ class LiveHub(
         val n = source.getActiveNotifications(arrayOf(notice.key))?.singleOrNull()
             ?.takeIf { it.packageName == notice.pkg }?.notification ?: return false
         if (n.visibility == Notification.VISIBILITY_SECRET) return false
-        val action = n.contentIntent?.takeIf { it.creatorPackage == notice.pkg }
-        if (action != null) {
-            if (Build.VERSION.SDK_INT >= 34 && action.isActivity) {
-                val options = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
-                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
-                action.send(source,0,null,null,null,null,options.toBundle())
-            } else action.send()
-        } else source.startActivity(source.packageManager.getLaunchIntentForPackage(notice.pkg) ?: return false)
-        true
+        launch("pulse",notice.pkg,n.contentIntent)
     }.getOrDefault(false)
+
+    fun foregroundKeys(pkg: String): Set<String> {
+        if (pkg.isEmpty()) return emptySet()
+        return queue.ordered.filter { item ->
+            item.face!=Face.INCOMING && (if (item.key=="music") music.packageName else packages[item.key])==pkg
+        }.mapTo(mutableSetOf()) { it.key }
+    }
+
+    private fun open(id: String): Boolean {
+        if (id!="music") return launch(id,packages[id] ?: return false,pending[id]?.get(Control.OPEN))
+        val pkg=music.packageName ?: return false
+        val target=music.sessionActivity?.takeIf { it.isActivity && it.creatorPackage==pkg } ?: runCatching {
+            source.activeNotifications?.firstNotNullOfOrNull { entry ->
+                val n=entry.notification
+                if (entry.packageName==pkg && (n.category==Notification.CATEGORY_TRANSPORT ||
+                    n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION))) n.contentIntent?.takeIf { it.isActivity } else null
+            }
+        }.getOrNull()
+        return launch(id,pkg,target)
+    }
 
     fun hide(key: String) {
         if (life.closed) return
@@ -310,14 +334,11 @@ class LiveHub(
         if (control != Control.SEEK && lastAction == (id to control) && now-lastActionTime < 240) return false
         lastAction = id to control
         lastActionTime = now
+        if (control == Control.OPEN) return open(id)
         if (id == "music") return music.perform(control,value)
-        val action = pending[id]?.get(control)
+        val action = pending[id]?.get(control) ?: return false
         return runCatching {
-            if (action != null) action.send()
-            else if (control == Control.OPEN) {
-                val pkg = packages[id] ?: return false
-                source.startActivity(source.packageManager.getLaunchIntentForPackage(pkg) ?: return false)
-            } else return false
+            action.send()
             true
         }.getOrDefault(false)
     }

@@ -1,11 +1,17 @@
 package com.sisland.app.runtime
 
 import android.app.Application
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.sisland.app.DeviceGate
 import com.sisland.app.activity.Control
+import com.sisland.app.activity.OpenFromIsland
+import com.sisland.app.activity.TorchState
+import com.sisland.app.live.DeviceTorch
 import com.sisland.app.live.LiveHub
 import com.sisland.app.live.SystemSignals
 import com.sisland.app.overlay.Interactions
@@ -38,8 +44,10 @@ class IslandController(private val app: Application) {
     private var permissionWatch: OverlaySession? = null
     private var tracker: CutoutTracker? = null
     private var hub: LiveHub? = null
+    private var torch: DeviceTorch? = null
     private var guard: VisibilityGuard? = null
     private var banner: Job? = null
+    private var launchWatch: Job? = null
     private var dwell: Dwell? = null
     private val delayedCharge = WakeCharge()
     private var sawKeyguard = false
@@ -110,7 +118,9 @@ class IslandController(private val app: Application) {
             session = null
             tracker = null
             hub = null
+            torch = null
             guard = null
+            launchWatch?.cancel(); launchWatch=null
             banner?.cancel(); banner = null
             delayedCharge.remember(null,0L)
             sawKeyguard = false
@@ -183,11 +193,21 @@ class IslandController(private val app: Application) {
                     change(IslandEvent.Activities(life.id, queue))
                     render()
                 }
-            }, { current.options }, ::pulse, { if (!life.closed) stop(Reason.DISCONNECTED) })
+            }, { current.options }, ::pulse, ::openFromTap, { if (!life.closed) stop(Reason.DISCONNECTED) })
             hub = feed
             feed.start()
             if (life.closed) return
             runCatching { SystemSignals(app,life,::pulse,::chargerChanged).watch() }
+            runCatching {
+                torch=DeviceTorch(app,life) { status,changed ->
+                    flow.value=current.copy(torch=status)
+                    if (!status.on && current.queue.expanded==TorchState.KEY) feed.expand(null)
+                    feed.torch(status)
+                    if (changed) pulse(if (status.on) Pulse(Mini.TORCH_ON,"켬") else Pulse(Mini.TORCH_OFF,"끔"))
+                    else if (!status.available && current.pulse?.type==Mini.TORCH_ON) current.pulse?.let(::dismiss)
+                    else render()
+                }.also { it.watch() }
+            }
             val driftJob = scope.launch {
                 while (isActive) {
                     delay(60000)
@@ -228,7 +248,9 @@ class IslandController(private val app: Application) {
     fun remeasure() { tracker?.schedule() }
     fun windowEvent(type: Int, pkg: String?) {
         val g = guard ?: return
+        val before=g.revision
         g.event(type,pkg)
+        if (g.revision!=before) launchWatch?.cancel()
         remeasure()
     }
     fun focusChanged(source: IslandNotificationListener, active: Boolean) {
@@ -295,7 +317,11 @@ class IslandController(private val app: Application) {
                 dwell?.resume(SystemClock.elapsedRealtime()); schedule(p)
             }
             PulseAction.DISMISS -> dismiss(p)
-            PulseAction.EXPAND -> if (p.notice != null && tracker?.locked() == false) {
+            PulseAction.EXPAND -> if (p.type==Mini.TORCH_ON && tracker?.locked()==false && current.torch.on) {
+                banner?.cancel()
+                flow.value=current.copy(pulse=null,pulseExpanded=false,pulseClosing=false)
+                hub?.expand(TorchState.KEY)
+            } else if (p.notice != null && tracker?.locked() == false) {
                 banner?.cancel(); dwell?.pause(SystemClock.elapsedRealtime())
                 flow.value=current.copy(pulseExpanded=true); render()
             }
@@ -304,6 +330,7 @@ class IslandController(private val app: Application) {
                 if (notice != null && hub?.openNotice(notice) != true)
                     android.widget.Toast.makeText(app,"이 알림을 열 수 없어요.",android.widget.Toast.LENGTH_SHORT).show()
                 dismiss(p)
+                if (p.type==Mini.TORCH_ON || p.type==Mini.TORCH_OFF) setTorch(!current.torch.on)
             }
         }
     }
@@ -331,7 +358,9 @@ class IslandController(private val app: Application) {
             flow.value = measured.copy(calibration = calibrationFor(m), reason=hidden, keyguard=keyguard,
                 preview=if (keyguard) null else current.preview,
                 pulse=current.pulse?.takeIf { hidden==null && (!keyguard || it.type.lockSafe) })
-            if ((hidden!=null || keyguard) && current.queue.expanded!=null) hub?.expand(null)
+            val expandedKey=current.queue.expanded
+            if (expandedKey!=null && (hidden!=null || keyguard ||
+                hub?.foregroundKeys(guard?.foreground.orEmpty())?.contains(expandedKey)==true)) hub?.expand(null)
             render()
             if (hidden == null && !asleep) {
                 val charging = delayedCharge.take(SystemClock.elapsedRealtime())
@@ -370,16 +399,78 @@ class IslandController(private val app: Application) {
             if (life?.closed == true || service.get() !== source) return
             val m = current.measurement ?: return
             source.host.show(pill, m, current, { if (life?.closed == false) remeasure() },
-                { if (life?.closed == false) stop(Reason.POSITION) else source.host.remove() }, interactions)
+                { if (life?.closed == false) stop(Reason.POSITION) else source.host.remove() }, interactions,
+                if (current.preview!=null || current.keyguard) emptySet() else hub?.foregroundKeys(guard?.foreground.orEmpty()).orEmpty())
             if (source.host.attached && !localPreview) backoff = 1000L
         } catch (_: RuntimeException) { stop(Reason.WINDOW) }
+    }
+
+    private fun failedOpen() {
+        android.widget.Toast.makeText(app,"앱을 열지 못했어요. 앱이 설치되어 있고 실행 가능한지 확인해 주세요.",android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    /** Only invoked synchronously by an unlocked, visible island's tap or open button. */
+    private fun openFromTap(key: String, pkg: String, action: PendingIntent?): Boolean {
+        val source=service.get() ?: return false
+        val life=session ?: return false
+        val g=guard ?: return false
+        if (life.closed || !source.host.attached || !current.visible || current.preview!=null ||
+            tracker?.locked()!=false || current.options.blocked(pkg)) return false
+        launchWatch?.cancel()
+        val tap=OpenFromIsland(pkg,g.foreground,g.revision)
+        val options=source.host.launchOptions(key,pending=true)
+        fun launchPackage(): Boolean = runCatching {
+            val intent=source.packageManager.getLaunchIntentForPackage(pkg)
+            if (intent!=null) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                source.startActivity(intent,source.host.launchOptions(key,pending=false).toBundle())
+            } else if (Build.VERSION.SDK_INT>=33) {
+                val sender=source.packageManager.getLaunchIntentSenderForPackage(pkg)
+                source.startIntentSender(sender,null,0,0,0,options.toBundle())
+            } else return false
+            true
+        }.getOrDefault(false)
+        return tap.dispatch({
+            runCatching {
+                if (action==null || !action.isActivity || action.creatorPackage!=pkg) false else {
+                    action.send(source,0,null,null,null,null,options.toBundle())
+                    true
+                }
+            }.getOrDefault(false)
+        },::launchPackage) {
+            launchWatch=scope.launch {
+                delay(850)
+                if (life.closed || session!==life || tracker?.locked()!=false || current.reason!=null || current.options.blocked(pkg) ||
+                    current.preview!=null || !tap.stillWaiting(g.foreground,g.revision)) return@launch
+                if (!launchPackage()) failedOpen()
+            }
+        }
+    }
+
+    fun setTorch(on: Boolean, strength: Int?=null): Boolean {
+        if (tracker?.locked()!=false || current.phase!=Phase.RUNNING || current.preview!=null) return false
+        val ok=torch?.set(on,strength)==true
+        if (!ok) {
+            val granted=app.checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED
+            val text=if (granted) "지금은 손전등을 사용할 수 없어요." else "S 아일랜드 홈에서 손전등 제어를 허용해 주세요."
+            android.widget.Toast.makeText(app,text,android.widget.Toast.LENGTH_SHORT).show()
+        }
+        return ok
     }
 
     private fun perform(key: String, control: Control, value: Long): Boolean {
         refresh()
         if (current.preview != null || current.keyguard) return false
+        if (key==TorchState.KEY && current.visible) return when (control) {
+            Control.CANCEL -> setTorch(false)
+            Control.OPEN -> setTorch(!current.torch.on)
+            Control.SEEK -> current.torch.on && setTorch(true,value.toInt())
+            else -> false
+        }
         val ok = current.visible && tracker?.locked() == false && hub?.perform(key,control,value) == true
-        if (ok && control==Control.OPEN) expand(null)
+        if (control==Control.OPEN) {
+            if (ok) expand(null) else if (current.visible) failedOpen()
+        }
         return ok
     }
 

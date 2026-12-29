@@ -1,7 +1,11 @@
 package com.sisland.app.activity
 
 enum class Kind { CALL, TIMER, PROGRESS, MEDIA, NOTICE }
-enum class Face { INCOMING, CALL, TIMER, STOPWATCH, ALARM, MUSIC, PROGRESS, RECORD, SCREEN, HOTSPOT }
+enum class Face { INCOMING, CALL, TIMER, STOPWATCH, ALARM, MUSIC, PROGRESS, RECORD, SCREEN, HOTSPOT, TORCH }
+data class TorchState(val available: Boolean=false, val on: Boolean=false, val strength: Int=1, val maximum: Int=1) {
+    fun level(requested: Int) = requested.coerceIn(1,maximum.coerceAtLeast(1))
+    companion object { const val KEY = "torch" }
+}
 enum class Control { ANSWER, DECLINE, END, PLAY, PAUSE, PREVIOUS, NEXT, SEEK, MUTE, SPEAKER, RESUME, CANCEL, OPEN }
 interface Artwork
 // Deliberately no data-class toString for transient metadata.
@@ -14,7 +18,7 @@ data class LiveItem(val key: String, val kind: Kind, val started: Long, val rema
                     val face: Face? = null, val clock: ClockReading? = null,
                     val controls: Set<Control> = emptySet(), val track: Track? = null,
                     val distance: String? = null, val percent: Int? = null, val richProgress: Boolean = false,
-                    val durationSec: Long? = null, val navigation: Boolean = false)
+                    val durationSec: Long? = null, val navigation: Boolean = false, val torch: TorchState? = null)
 enum class Mode { Idle, Single, DualRich, Triple, Expanded }
 
 data class ActivityQueue(

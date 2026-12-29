@@ -1,6 +1,13 @@
 package com.sisland.app.ui
 
 import android.os.Build
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.sisland.app.overlay.TorchIcon
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,7 +65,7 @@ fun OnboardingScreen(s: IslandState, unrestricted: Boolean, launchSettings: (Des
         modifier = Modifier.fillMaxWidth())
     Column(Modifier.fillMaxWidth().background(Color.White, Panel).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PermissionStep("1. 접근성 서비스", "설치된 앱에서 S 아일랜드를 켜세요. 밝기 반전을 직접 켤 때만 화면을 캡처해 상단 밝기를 계산하고 즉시 버려요. 글자나 입력값은 조회하지 않아요.",
+        PermissionStep("1. 접근성 서비스", "설치된 앱에서 S 아일랜드를 켜세요. 밝기 반전을 직접 켤 때만 화면을 캡처해 상단 색상과 밝기를 읽고 이미지를 즉시 버려요. 글자나 입력값은 조회하지 않아요.",
             p.accessibility, "접근성 설정") { launchSettings(Destination.ACCESS) }
         HorizontalDivider()
         PermissionStep("2. 알림 접근", "음악과 통화, 시계, 진행률을 표시하고 일반 알림은 기본적으로 내용 없이 알려요. 알림·음악 정보를 저장하거나 외부로 보내지 않아요.",
@@ -103,6 +110,7 @@ private fun description(s: IslandState) = when {
         else -> when {
             s.visible && s.queue.visible.isNotEmpty() -> "활동 ${s.queue.visible.size}개를 표시하고 있어요. 길게 눌러 펼치고 좌우로 밀어 표시만 숨기세요."
             s.active && s.options.transparent -> "활동을 기다리는 동안에는 알약을 숨겨요."
+            s.visible && s.options.torchShortcut -> "빈 알약을 길게 누르면 손전등을 켤 수 있어요."
             s.visible -> "실시간 활동을 기다리고 있어요. 빈 알약은 터치를 가로채지 않아요."
             else -> "켜면 전면 카메라 주위에 음악과 전화, 시계 활동이 나타나요."
         }
@@ -146,7 +154,50 @@ fun HomeScreen(s: IslandState, controller: IslandController, setup: () -> Unit, 
         HorizontalDivider(Modifier.padding(horizontal = 20.dp))
         MenuRow("자가 진단", "카메라 영역과 권한 상태 확인",diagnostic)
     }
+    if (s.phase==Phase.RUNNING) TorchPanel(s,controller)
     Detail("${Build.MODEL}  ·  Android ${Build.VERSION.RELEASE}")
+}
+
+@Composable
+private fun TorchPanel(s: IslandState, controller: IslandController) {
+    val context=LocalContext.current
+    fun hasCamera()=context.checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED
+    var allowed by remember { mutableStateOf(hasCamera()) }
+    var denied by remember { mutableStateOf(false) }
+    val request=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        allowed=granted
+        denied=!granted
+    }
+    LifecycleResumeEffect(context) {
+        allowed=hasCamera()
+        onPauseOrDispose { }
+    }
+    Column(Modifier.fillMaxWidth().background(Color.White,Panel).padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(42.dp).background(Color.Black,RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center) {
+                TorchIcon(s.torch.on,28.dp)
+            }
+            Text("손전등",Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=19.sp)
+            if (allowed) Switch(s.torch.on,{ controller.setTorch(it) },enabled=s.torch.available,
+                modifier=Modifier.semanticsLabel("손전등 켜기 또는 끄기"))
+        }
+        if (!allowed) {
+            Detail("손전등을 직접 켜고 끄려면 카메라 권한이 필요해요. 사진을 촬영하지 않아요.")
+            OutlinedButton(onClick={
+                if (!denied) request.launch(Manifest.permission.CAMERA)
+                else context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:${context.packageName}")))
+            }) { Text(if (denied) "앱 권한 설정 열기" else "손전등 제어 허용") }
+        } else {
+            Detail(if (!s.torch.available) "카메라를 사용하는 중에는 손전등이 잠시 비활성화될 수 있어요."
+                else "켜진 손전등 아이콘을 탭하면 끄고, 길게 누르면 제어 카드를 열어요.")
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text("빈 알약 길게 눌러 켜기",Modifier.weight(1f))
+                Switch(s.options.torchShortcut,{ controller.options(s.options.copy(torchShortcut=it,transparent=if (it) false else s.options.transparent)) },
+                    modifier=Modifier.semanticsLabel("빈 알약 손전등 단축 동작"))
+            }
+        }
+    }
 }
 
 @Composable

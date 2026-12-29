@@ -40,7 +40,7 @@ private fun clock(clock24: Boolean) = Calendar.getInstance().run {
 }
 
 // Called only with the explicit brightness option. No image crosses the callback boundary.
-private fun AccessibilityService.sampleTop(result: (Boolean?) -> Unit) {
+private fun AccessibilityService.sampleTop(sampleY: Int,result: (Color?) -> Unit) {
     if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return
     runCatching {
         takeScreenshot(Display.DEFAULT_DISPLAY,mainExecutor,object : AccessibilityService.TakeScreenshotCallback {
@@ -50,15 +50,16 @@ private fun AccessibilityService.sampleTop(result: (Boolean?) -> Unit) {
                     screenshot.hardwareBuffer.use { buffer ->
                         val source = Bitmap.wrapHardwareBuffer(buffer,screenshot.colorSpace) ?: return@use null
                         try {
-                            // Sample above the glyphs, outside the camera and the rounded bezel corners.
-                            val strip = Bitmap.createBitmap(source,source.width/10,source.width/50,source.width*8/10,1)
+                            // When masking, sample below our own opaque strip, not the last frame's color.
+                            val row=if (sampleY>0) sampleY.coerceAtMost(source.height-1) else source.width/50
+                            val strip = Bitmap.createBitmap(source,source.width/10,row,source.width*8/10,1)
                             try {
                                 val line = strip.copy(Bitmap.Config.ARGB_8888,false) ?: return@use null
                                 try {
                                     val samples = listOf(3,7,11,15,85,89,93,97).map {
-                                        Color(line.getPixel(line.width*it/100,0)).luminance()
-                                    }.sorted()
-                                    (samples[3]+samples[4])*.5f < .18f
+                                        Color(line.getPixel(line.width*it/100,0)).copy(alpha=1f)
+                                    }.sortedBy { it.luminance() }
+                                    samples[4]
                                 } finally { line.recycle() }
                             } finally { strip.recycle() }
                         } finally { source.recycle() }
@@ -90,17 +91,17 @@ internal fun StatusBarOverlay(service: AccessibilityService, height: Int, option
                               wide: Boolean, windowChange: Int, frame: () -> Frame) {
     val systemDark = isSystemInDarkTheme()
     val sample = options.ink == StatusInk.AUTO && options.sampleBrightness && !locked && !options.secureCapture
-    var measured by remember(sample) { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(sample,windowChange) {
+    var measured by remember(sample,options.maskStatus) { mutableStateOf<Color?>(null) }
+    LaunchedEffect(sample,windowChange,height,options.maskStatus) {
         if (!sample) return@LaunchedEffect
         delay(420)
         val job = coroutineContext[ kotlinx.coroutines.Job ]
-        service.sampleTop { if (job?.isCancelled != true) measured=it }
+        service.sampleTop(if (options.maskStatus) height+2 else 0) { if (job?.isCancelled != true) measured=it }
         // Ignore late callbacks after the app changes or the overlay is removed.
         kotlinx.coroutines.awaitCancellation()
     }
     val dark = when (options.ink) {
-        StatusInk.AUTO -> measured ?: (locked || systemDark)
+        StatusInk.AUTO -> measured?.let { it.luminance()<.18f } ?: (locked || systemDark)
         StatusInk.WHITE -> true
         StatusInk.BLACK -> false
     }
@@ -170,14 +171,18 @@ internal fun StatusBarOverlay(service: AccessibilityService, height: Int, option
     } }
     val visibility by animateFloatAsState(if (wide) 0f else 1f,spring(.82f,380f),label="상태바")
     Canvas(Modifier.fillMaxWidth().height(with(LocalDensity.current) { height.toDp() })) {
+        if (options.maskStatus) {
+            val background=measured?.takeIf { it.luminance()>.008f } ?: if (dark) Color(0xFF202025) else Color(0xFFF4F6FA)
+            drawRect(background)
+        }
         val amount=visibility.coerceIn(0f,1f)
         if (amount<=0f) return@Canvas
         val ink=(if (dark) Color.White else Color.Black).copy(alpha=amount)
         val f=frame()
         val u=size.width/393f
-        val y=f.main.box.centerY
-        val left=f.bounds.left.toFloat()
-        val right=size.width-f.bounds.right
+        val y=f.main.box.centerY.takeIf { it>=10*u && it<=size.height-10*u } ?: size.height/2f
+        val left=if (f.bounds.top>=size.height) 126f*u else f.bounds.left.toFloat()
+        val right=if (f.bounds.top>=size.height) 126f*u else size.width-f.bounds.right
         if (min(left,right)<42*u) return@Canvas
         fun text(label: String,x: Float,px: Float,color: Color) {
             paint.textSize=px; paint.color=color.toArgb()

@@ -9,7 +9,10 @@ import com.sisland.app.state.*
 
 /** Window metadata only. No window root, nodes, text, screenshots, or input events. */
 class VisibilityGuard(private val service: IslandAccessibilityService) {
-    private var foreground = ""
+    var foreground = ""
+        private set
+    var revision = 0L
+        private set
     private var game = false
     fun watch(life: OverlaySession, opts: Options) {
         life.onClose { enable(false) }
@@ -24,7 +27,10 @@ class VisibilityGuard(private val service: IslandAccessibilityService) {
         service.serviceInfo = info
     }
     fun event(type: Int, pkg: String?) {
-        if (type!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || pkg.isNullOrBlank() || pkg=="com.android.systemui" || pkg=="android") return
+        if (type!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || pkg.isNullOrBlank()) return
+        // Even a sheet from the same package invalidates a pending retry.
+        revision++
+        if (pkg=="com.android.systemui" || pkg=="android") return
         if (pkg.contains("inputmethod") || pkg.contains("keyboard") || pkg=="com.samsung.android.honeyboard") return
         if (foreground != pkg) {
             foreground = pkg
