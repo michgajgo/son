@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sisland.app.*
+import com.sisland.app.R
 import com.sisland.app.overlay.DisplayMeasurement
 import com.sisland.app.service.IslandNotificationListener
 import com.sisland.app.service.IslandTileService
