@@ -300,7 +300,8 @@ class IslandController(private val app: Application) {
                 flow.value=current.copy(pulseExpanded=true); render()
             }
             PulseAction.OPEN -> if (current.visible && tracker?.locked() == false) {
-                if (p.notice != null && hub?.openNotice(p.notice) != true)
+                val notice = p.notice
+                if (notice != null && hub?.openNotice(notice) != true)
                     android.widget.Toast.makeText(app,"이 알림을 열 수 없어요.",android.widget.Toast.LENGTH_SHORT).show()
                 dismiss(p)
             }

@@ -250,13 +250,14 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
         }
         val body = if (target.bubble == null) scene.items else scene.items.take(1)
         val expanded = scene.expanded
+        val notice = scene.pulse?.notice
         val primary = if (scene.pulse!=null) "pulse" else expanded?.key ?: if (body.size > 1) dismiss?.first ?: pressed ?: body.first().key
             else body.firstOrNull()?.key
         Slot(0,target.main.box,primary) {
             key(expanded?.key,scene.pulse,body.map { it.key to it.face }) {
                 when {
                     expanded!=null -> ExpandedCard(expanded,scene.morph.header,actions)
-                    scene.pulseExpanded && scene.pulse?.notice!=null -> NoticeCard(scene.pulse.notice,scene.morph.header) {
+                    scene.pulseExpanded && scene.pulse!=null && notice!=null -> NoticeCard(notice,scene.morph.header) {
                         actions.event(scene.pulse,PulseAction.DISMISS)
                     }
                     scene.pulse!=null -> MiniEvent(scene.pulse,scene.morph.layout)
