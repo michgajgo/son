@@ -167,9 +167,11 @@ private fun TorchPanel(s: IslandState, controller: IslandController) {
     val request=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         allowed=granted
         denied=!granted
+        if (granted) controller.refreshTorchAccess()
     }
     LifecycleResumeEffect(context) {
         allowed=hasCamera()
+        if (allowed) controller.refreshTorchAccess()
         onPauseOrDispose { }
     }
     Column(Modifier.fillMaxWidth().background(Color.White,Panel).padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {

@@ -206,7 +206,8 @@ class IslandController(private val app: Application) {
                     if (changed) pulse(if (status.on) Pulse(Mini.TORCH_ON,"켬") else Pulse(Mini.TORCH_OFF,"끔"))
                     else if (!status.available && current.pulse?.type==Mini.TORCH_ON) current.pulse?.let(::dismiss)
                     else render()
-                }.also { it.watch() }
+                }
+                torch?.watch()
             }
             val driftJob = scope.launch {
                 while (isActive) {
@@ -445,6 +446,12 @@ class IslandController(private val app: Application) {
                 if (!launchPackage()) failedOpen()
             }
         }
+    }
+
+    fun refreshTorchAccess() {
+        // Some devices expose no flash characteristics before permission is granted.
+        runCatching { torch?.watch() }
+        render()
     }
 
     fun setTorch(on: Boolean, strength: Int?=null): Boolean {

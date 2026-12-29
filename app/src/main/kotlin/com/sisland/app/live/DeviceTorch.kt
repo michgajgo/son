@@ -19,8 +19,10 @@ class DeviceTorch(private val context: Context, private val life: OverlaySession
     private var state=TorchState()
     private var received=false
     private var defaultLevel=1
+    private var observing=false
 
     fun watch() {
+        if (life.closed || observing) return
         val cameras=manager ?: return
         val camera=cameras.cameraIdList.firstNotNullOfOrNull { id ->
             val details=runCatching { cameras.getCameraCharacteristics(id) }.getOrNull()
@@ -34,6 +36,7 @@ class DeviceTorch(private val context: Context, private val life: OverlaySession
             state=state.copy(maximum=max,strength=defaultLevel)
         }
         cameras.registerTorchCallback(this,Handler(Looper.getMainLooper()))
+        observing=true
         life.onClose { cameras.unregisterTorchCallback(this) }
     }
 
