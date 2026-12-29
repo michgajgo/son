@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">S 아일랜드</string>
-    <string name="service_description">상태바 위에 시간·소리 모드·연결 상태·배터리와 활동을 표시합니다. 보안 앱에서 숨기기 위해 사용 중인 앱과 창 종류를 확인합니다. 화면 글자와 입력값은 읽지 않습니다. 앱에서 원래 상태바로 돌아갈 수 있습니다.</string>
+    <string name="service_description">카메라 주변에 활동을 표시합니다. 선택하면 단색 상태바에 시간·소리 모드·연결 상태·배터리를 표시합니다. 보안 앱에서 숨기기 위해 사용 중인 앱과 창 종류를 확인합니다. 화면 글자와 입력값은 읽지 않습니다. 앱에서 원래 상태바로 돌아갈 수 있습니다.</string>
 </resources>

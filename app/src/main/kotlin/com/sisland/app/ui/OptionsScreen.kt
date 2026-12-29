@@ -64,11 +64,14 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
     var confirm by remember { mutableStateOf<Maintenance?>(null) }
     Top("표시와 개인정보",back)
     Group("상태바와 잠금화면") {
-        OptionSwitch("시간과 필수 아이콘만 표시",o.cleanStatus) { controller.options(o.copy(cleanStatus=it)) }
-        Detail("삼성 상태바 위에 단색 띠를 표시해요. 왼쪽은 시간, 오른쪽은 소리 모드·Wi-Fi 또는 데이터·배터리예요. 다른 알림과 통신사 표시는 가려져요.")
+        OptionSwitch("홈·앱 화면에 단색 상태바 사용",o.cleanStatus) { controller.options(o.copy(cleanStatus=it)) }
+        Detail("끄면 알약 주변에 원래 배경과 삼성 상태바가 보여요. 켜면 단색 띠로 통신사와 알림을 가리고 시간·소리 모드·연결 상태·배터리만 표시해요.")
         OptionSwitch("잠금화면에 표시",o.showLocked) { controller.options(o.copy(showLocked=it)) }
         Detail("잠금 중에는 활동과 충전 상태만 보여요. 제목·앨범아트·버튼은 숨겨요.")
         if (o.showLocked) {
+            OptionSwitch("잠금화면에 단색 상태바 사용",o.cleanLockStatus) {
+                controller.options(o.copy(cleanLockStatus=it))
+            }
             Text("잠금 해제 효과",fontWeight=FontWeight.SemiBold)
             Choices(listOf("자물쇠","초록 체크"),if (o.unlockCheck) 1 else 0) {
                 controller.options(o.copy(unlockCheck=it==1))

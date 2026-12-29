@@ -78,9 +78,11 @@ class OverlayHost(private val service: IslandAccessibilityService) {
         val passive = state.keyguard || state.preview != null
         val pulse = state.pulse?.takeIf { state.preview == null && expanded == null && (!state.keyguard || it.type.lockSafe) }
         val items = if (pulse == null) queue.presented(state.keyguard) else emptyList()
-        val morph = Morph.make(base,measurement,items.size,expanded!=null,pulse!=null,state.options,state.calibration,
+        val strip = Build.VERSION.SDK_INT >= 33 && state.userEnabled && state.options.useStatusStrip(state.keyguard)
+        val morph = Morph.make(base,measurement,items.size,expanded!=null,pulse!=null,
+            state.options.copy(cleanStatus=strip),state.calibration,
             expanded?.cardStyle() ?: CardStyle.FULL,pulse?.type)
-        val bar = if (Build.VERSION.SDK_INT >= 33 && state.userEnabled && state.options.cleanStatus) measurement.statusHeight else 0
+        val bar = if (strip) measurement.statusHeight else 0
         val next = Scene(morph,items,expanded,pulse,state.options.sensitivity,state.options.secureCapture,
             passive,state.options.spectrum && !passive,bar,measurement.hole?.centerY ?: bar/2f,
             state.keyguard,state.preview!=null)

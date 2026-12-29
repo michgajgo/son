@@ -95,9 +95,23 @@ class ReferenceMotionTest {
         assertTrue(Mini.CHARGE.lockSafe)
         assertFalse(Mini.NOTICE.lockSafe)
         val state = IslandState(phase=Phase.RUNNING,measurement=m,keyguard=true)
-        assertTrue(state.visible && state.options.cleanStatus)
+        assertTrue(state.visible)
+        assertFalse(state.options.useStatusStrip(true))
         assertFalse(state.copy(options=Options(showLocked=false)).visible)
         assertFalse(state.copy(reason=Reason.LOCKED).visible)
+    }
+
+    @Test fun statusBackgroundIsTransparentByDefaultAndIndependentOnKeyguard() {
+        val defaults = Options()
+        assertFalse(defaults.useStatusStrip(false))
+        assertFalse(defaults.useStatusStrip(true))
+        val home = defaults.copy(cleanStatus=true)
+        assertTrue(home.useStatusStrip(false))
+        assertFalse(home.useStatusStrip(true))
+        val lock = defaults.copy(cleanLockStatus=true)
+        assertFalse(lock.useStatusStrip(false))
+        assertTrue(lock.useStatusStrip(true))
+        assertFalse(lock.copy(showLocked=false).useStatusStrip(true))
     }
 
     @Test fun chargingWhenPanelWakesIsConsumedOnceAndCancelledOnUnplug() {

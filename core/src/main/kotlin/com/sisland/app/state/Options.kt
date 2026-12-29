@@ -10,8 +10,10 @@ data class Options(val preset: Preset = Preset.NORMAL, val side: Side = Side.RIG
     val transparent: Boolean = false, val drift: Boolean = true, val fullscreen: Boolean = true,
     val blocked: Set<String> = emptySet(), val allowed: Set<String> = emptySet(),
     val hideKeyboard: Boolean = false, val secureCapture: Boolean = false,
-    val spectrum: Boolean = false, val cleanStatus: Boolean = true, val showLocked: Boolean = true,
-    val unlockCheck: Boolean = false) {
+    val spectrum: Boolean = false, val cleanStatus: Boolean = false, val showLocked: Boolean = true,
+    val unlockCheck: Boolean = false, val cleanLockStatus: Boolean = false) {
+    fun useStatusStrip(locked: Boolean) = if (locked) showLocked && cleanLockStatus else cleanStatus
+
     fun visibility(foreground: String, game: Boolean, barsHidden: Boolean, keyboard: Boolean): Reason? = when {
         blocked(foreground) -> Reason.PROTECTED
         hideKeyboard && keyboard -> Reason.KEYBOARD

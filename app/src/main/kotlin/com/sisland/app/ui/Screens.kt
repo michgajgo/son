@@ -53,12 +53,12 @@ fun OnboardingScreen(s: IslandState, unrestricted: Boolean, launchSettings: (Des
     var help by rememberSaveable { mutableStateOf(false) }
     val p = s.permissions
     Heading(if (s.onboarded) "권한 확인" else "S 아일랜드 설정")
-    Detail("두 가지 권한을 허용한 뒤 메인 화면에서 켜세요. 상단에 시간과 필수 아이콘만 남기고, 카메라 양쪽에 활동을 표시해요.")
+    Detail("두 가지 권한을 허용한 뒤 메인 화면에서 켜세요. 카메라 양쪽에 활동을 표시하고 주변 배경은 그대로 보여요.")
     LinearProgressIndicator(progress = { listOf(p.accessibility,p.notifications).count { it } / 2f },
         modifier = Modifier.fillMaxWidth())
     Column(Modifier.fillMaxWidth().background(Color.White, Panel).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PermissionStep("1. 접근성 서비스", "설치된 앱에서 S 아일랜드를 켜세요. 기본 설정에서는 단색 표시줄이 통신사와 알림 아이콘을 가려요. 화면 글자나 입력값은 조회하지 않아요.",
+        PermissionStep("1. 접근성 서비스", "설치된 앱에서 S 아일랜드를 켜세요. 단색 상태바는 표시와 개인정보에서 선택할 수 있어요. 화면 글자나 입력값은 조회하지 않아요.",
             p.accessibility, "접근성 설정") { launchSettings(Destination.ACCESS) }
         HorizontalDivider()
         PermissionStep("2. 알림 접근", "음악과 통화, 시계, 진행률을 표시하고 일반 알림은 기본적으로 내용 없이 알려요. 알림·음악 정보를 저장하거나 외부로 보내지 않아요.",
