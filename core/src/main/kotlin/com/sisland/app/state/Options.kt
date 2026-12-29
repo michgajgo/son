@@ -1,16 +1,17 @@
 package com.sisland.app.state
 
-enum class Preset(val title: String, val scale: Float) { SLIM("초슬림 18 Pro",.84f), NORMAL("기본",1f), LARGE("크게",1.12f) }
+enum class Preset(val title: String, val scale: Float) { SLIM("작게",.84f), NORMAL("추천 비율",1f), LARGE("크게",1.12f) }
 enum class Side { LEFT, RIGHT, NONE }
-enum class Mini { CHARGE, LOW, HEADSET, SILENT, VIBRATE, SOUND, RECORD, SCREEN, HOTSPOT, COMPLETE, NOTICE }
+enum class Mini { CHARGE, LOW, HEADSET, SILENT, VIBRATE, SOUND, RECORD, SCREEN, HOTSPOT, COMPLETE, NOTICE, UNLOCK, TORCH_ON, TORCH_OFF, FOCUS_ON, FOCUS_OFF, SAVED, UNLOCK_CHECK }
 // No generated toString(): transient text must never enter a diagnostic dump.
-class Pulse(val type: Mini, val caption: String, val level: Int? = null)
+class Pulse(val type: Mini, val caption: String, val level: Int? = null, val elapsedSec: Long? = null)
 data class Options(val preset: Preset = Preset.NORMAL, val side: Side = Side.RIGHT,
     val sensitivity: Int = 100, val hideText: Boolean = true, val banners: Boolean = true,
     val transparent: Boolean = false, val drift: Boolean = true, val fullscreen: Boolean = true,
     val blocked: Set<String> = emptySet(), val allowed: Set<String> = emptySet(),
     val hideKeyboard: Boolean = false, val secureCapture: Boolean = false,
-    val spectrum: Boolean = false) {
+    val spectrum: Boolean = false, val cleanStatus: Boolean = true, val showLocked: Boolean = true,
+    val unlockCheck: Boolean = false) {
     fun visibility(foreground: String, game: Boolean, barsHidden: Boolean, keyboard: Boolean): Reason? = when {
         blocked(foreground) -> Reason.PROTECTED
         hideKeyboard && keyboard -> Reason.KEYBOARD

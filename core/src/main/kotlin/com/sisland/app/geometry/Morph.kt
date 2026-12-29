@@ -41,13 +41,29 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
 
     companion object {
         fun make(base: Pill, m: Measurement, count: Int, expanded: Boolean, mini: Boolean, opts: Options,
-                 calibration: Calibration = Calibration()): Morph {
+                 calibration: Calibration = Calibration(), style: CardStyle = CardStyle.FULL,
+                 event: Mini? = null): Morph {
             val s = m.screen
             val c = calibration.safe()
             val h = requireNotNull(m.hole)
-            val raw = LiveLayout.make(base,m,if (mini) 1 else count.coerceAtMost(1),!mini,c,opts.preset.scale)
+            val raw = LiveLayout.make(base,m,if (mini) 1 else count.coerceAtMost(1),!mini,c,opts.preset.scale,split=count>1 && !mini,eventWidth=event?.widthPoints)
             val top = s.px(c.top).coerceIn(0,s.height-1)
             val header = max(s.px(32)-top,h.bottom-top+s.px(4)).coerceAtLeast(0)
+            if (event == Mini.UNLOCK_CHECK) {
+                val size = s.points(126f).coerceIn(1,min(s.width,s.height))
+                val x = (h.centerX-size/2f).roundToInt().coerceIn(0,s.width-size)
+                val y = s.points(4f).coerceIn(0,s.height-size)
+                val tile = Pill(Box(x,y,x+size,y+size),min(size/2f,s.points(35f).toFloat()))
+                return Morph(raw.copy(target=tile),Frame(tile),header.coerceAtMost(size))
+            }
+            if ((expanded && style!=CardStyle.FULL) || event==Mini.SAVED) {
+                val left = s.points(10f).coerceIn(0,(s.width-1)/2)
+                val y = s.points(4f).coerceIn(0,s.height-1)
+                val height = s.points(84f).coerceIn(1,s.height-y)
+                val box = Box(left,y,s.width-left,y+height)
+                val body = Pill(box,min(box.width,box.height)/2f)
+                return Morph(raw.copy(target=body),Frame(body),header.coerceAtMost(height))
+            }
             if (expanded) {
                 val left = s.px(c.margin).coerceIn(0,(s.width-1)/2)
                 val height = s.px(c.cardHeight).coerceIn(1,s.height-top)
@@ -57,14 +73,18 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
             }
             if (mini || count < 2) return Morph(raw,Frame(raw.target),header)
             val b = raw.target.box
-            val gap = max(1,s.px(6))
+            val gap = max(1,s.points(6f))
             val d = b.height
             val right = Box(b.right+gap,b.top,b.right+gap+d,b.bottom)
             val left = Box(b.left-gap-d,b.top,b.left-gap,b.bottom)
             val second = if (opts.side == Side.LEFT) left else right
             val third = if (count < 3) null else if (second == left) right else left
-            if ((count >= 3 || opts.side != Side.NONE) && second.inside(s) && third?.inside(s) != false)
-                return Morph(raw,Frame(raw.target,second,third),header)
+            val cluster = Frame(raw.target,second,third)
+            val fits = !opts.cleanStatus || (cluster.bounds.left >= s.points(58f) &&
+                cluster.bounds.right <= s.width-s.points(76f))
+            if (s.width >= s.px(240) && fits && (count >= 3 || opts.side != Side.NONE) &&
+                second.inside(s) && third?.inside(s) != false)
+                return Morph(raw,cluster,header)
             val merged = LiveLayout.make(base,m,count,true,c,opts.preset.scale)
             return Morph(merged,Frame(merged.target),header)
         }

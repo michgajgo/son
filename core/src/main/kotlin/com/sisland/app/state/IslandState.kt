@@ -25,7 +25,7 @@ data class IslandState(
     val shouldRestore get() = userEnabled && loaded && phase == Phase.OFF && permissions.granted && accessibilityReady
     val connected get() = accessibilityReady && listenerReady
     val visible get() = phase == Phase.RUNNING && reason == null && measurement?.hole != null &&
-        (preview != null || !options.transparent || queue.ordered.isNotEmpty() || pulse != null)
+        (!keyguard || options.showLocked) && (preview != null || !options.transparent || queue.ordered.isNotEmpty() || pulse != null)
 }
 
 sealed interface IslandEvent {

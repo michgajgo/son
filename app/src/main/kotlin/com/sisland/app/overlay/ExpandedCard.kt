@@ -19,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.sisland.app.activity.*
+import com.sisland.app.state.CardStyle
+import com.sisland.app.state.cardStyle
 import kotlinx.coroutines.delay
 
 private val labels = mapOf(Control.PLAY to "재생",Control.PAUSE to "일시정지",Control.PREVIOUS to "이전",
@@ -47,13 +49,17 @@ internal fun ExpandedCard(item: LiveItem,header: Int,actions: Interactions) {
         if (actions.perform(item.key,command,value)) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
     }
     MaterialTheme(colorScheme = darkColorScheme(primary = lilac)) {
+        if (item.cardStyle()!=CardStyle.FULL) {
+            ShortCard(item,actions) { perform(it) }
+            return@MaterialTheme
+        }
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=18.dp)
             .padding(top=with(LocalDensity.current){header.toDp()},bottom=7.dp)) {
-            val small = maxHeight < 125.dp
-            val diameter = if (small) 34.dp else 44.dp
-            Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.SpaceEvenly) {
+            val small = maxHeight < 105.dp
+            val diameter = if (small) 32.dp else 36.dp
+            Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.SpaceEvenly,horizontalAlignment=Alignment.CenterHorizontally) {
                 Stagger(20) {
-                    if (track!=null) CoverArt(item)
+                    if (track!=null) CoverArt(item,if (small) 32 else 40)
                     Text(title(item),Modifier.weight(1f),fontWeight=FontWeight.Bold,color=Color.White,
                         maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=if (small) 14.sp else 17.sp)
                     if (small && track==null) Readout(item,14)
@@ -73,19 +79,35 @@ internal fun ExpandedCard(item: LiveItem,header: Int,actions: Interactions) {
                                 }
                             }
                             var drag by remember(item.key) { mutableStateOf<Float?>(null) }
-                            Text(LiveClock.format((drag?.toLong() ?: pos)/1000),color=Color.White,fontSize=12.sp)
-                            Slider(value=drag ?: pos.toFloat(),onValueChange={drag=it},modifier=Modifier.weight(1f).height(34.dp),
-                                enabled=Control.SEEK in item.controls,valueRange=0f..track.duration.toFloat(),
-                                onValueChangeFinished={ drag?.let { perform(Control.SEEK,it.toLong()) }; drag=null })
-                            Text(LiveClock.format(track.duration/1000),color=Color.White,fontSize=12.sp)
+                            val position = drag ?: pos.toFloat()
+                            Column(Modifier.weight(1f)) {
+                                Box(Modifier.fillMaxWidth().height(17.dp),contentAlignment=Alignment.Center) {
+                                    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+                                        val corner = CornerRadius(size.height/2)
+                                        val x = size.width*(position/track.duration).coerceIn(0f,1f)
+                                        drawRoundRect(Color(0xFF303035),cornerRadius=corner)
+                                        drawRoundRect(lilac,size=Size(x,size.height),cornerRadius=corner)
+                                        drawCircle(lilac,5.dp.toPx(),Offset(x,center.y))
+                                    }
+                                    Slider(value=position,onValueChange={drag=it},
+                                        modifier=Modifier.fillMaxWidth().height(17.dp).graphicsLayer { alpha=0f }
+                                            .semantics { contentDescription="재생 위치" },
+                                        enabled=Control.SEEK in item.controls,valueRange=0f..track.duration.toFloat(),
+                                        onValueChangeFinished={ drag?.let { perform(Control.SEEK,it.toLong()) }; drag=null })
+                                }
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                                    Text(LiveClock.format(position.toLong()/1000),color=Color.LightGray,fontSize=10.sp,lineHeight=11.sp)
+                                    Text(LiveClock.format(track.duration/1000),color=Color.LightGray,fontSize=10.sp,lineHeight=11.sp)
+                                }
+                            }
                         }
                         track==null -> Readout(item,22)
                     }
                 }
                 if (controls.isNotEmpty()) Stagger(90) {
                     controls.forEach { control ->
-                        Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
-                            ActionIcon(control,diameter) { perform(control) }
+                        Box(Modifier.width(62.dp),contentAlignment=Alignment.Center) {
+                            ActionIcon(control,if (control==Control.PLAY || control==Control.PAUSE) diameter else diameter*.86f) { perform(control) }
                         }
                     }
                 }
@@ -95,10 +117,65 @@ internal fun ExpandedCard(item: LiveItem,header: Int,actions: Interactions) {
 }
 
 @Composable
-private fun ActionIcon(command: Control?, diameter: Dp, click: () -> Unit) {
-    val bg = when(command) {
+private fun ShortCard(item: LiveItem, actions: Interactions, perform: (Control) -> Unit) {
+    val now = clockTime(item.clock)
+    val readout = item.compactValue(now)
+    val close = { actions.expand(null) }
+    Row(Modifier.fillMaxSize().padding(horizontal=17.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.SpaceBetween) {
+        when (item.cardStyle()) {
+            CardStyle.TIMER -> {
+                Stagger(30) {
+                    val toggle = item.controls.firstOrNull { it==Control.PAUSE || it==Control.RESUME }
+                    if (toggle!=null) ActionIcon(toggle,41.dp,Color(0xFFFF9500)) { perform(toggle) }
+                    if (Control.CANCEL in item.controls) ActionIcon(Control.CANCEL,41.dp,Color(0xFF48484A)) { perform(Control.CANCEL) }
+                    else ActionIcon(null,41.dp,click=close)
+                }
+                Stagger(64) {
+                    Text(title(item),color=amber,fontSize=12.sp)
+                    if (readout!=null) Number(readout,amber,25)
+                }
+            }
+            CardStyle.CALL -> {
+                Stagger(25) {
+                    if (item.face==Face.INCOMING) {
+                        val link = if (Control.OPEN in item.controls) Modifier.clickable(role=Role.Button,
+                            onClickLabel="앱 열기") { perform(Control.OPEN) } else Modifier
+                        Canvas(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF888990)).then(link)) {
+                            drawCircle(Color.White,size.width*.16f,Offset(center.x,size.height*.36f))
+                            drawOval(Color.White,Offset(size.width*.17f,size.height*.58f),Size(size.width*.66f,size.height*.56f))
+                        }
+                    } else if (Control.OPEN in item.controls) ActionIcon(Control.OPEN,38.dp) { perform(Control.OPEN) }
+                    Text(title(item),color=Color.White,fontSize=14.sp)
+                    if (readout!=null) Number(readout,mint,13)
+                }
+                Stagger(60) {
+                    val commands = listOf(Control.DECLINE,Control.ANSWER,Control.MUTE,Control.SPEAKER,Control.END)
+                        .filter { it in item.controls }
+                    if (commands.isEmpty()) ActionIcon(null,40.dp,click=close)
+                    for (command in commands) ActionIcon(command,if (commands.size>2) 34.dp else 42.dp) { perform(command) }
+                }
+            }
+            CardStyle.RECORDER -> {
+                Stagger(25) { RecordingTrace(Modifier.size(104.dp,24.dp)) }
+                Stagger(55) {
+                    if (readout!=null) Number(readout,coral,17)
+                    if (Control.CANCEL in item.controls) ActionIcon(Control.CANCEL,40.dp) { perform(Control.CANCEL) }
+                    else if (Control.OPEN in item.controls) ActionIcon(Control.OPEN,40.dp) { perform(Control.OPEN) }
+                    else ActionIcon(null,40.dp,click=close)
+                }
+            }
+            CardStyle.FULL -> Unit
+        }
+    }
+}
+
+@Composable
+private fun ActionIcon(command: Control?, diameter: Dp, fill: Color? = null, click: () -> Unit) {
+    val bg = fill ?: when(command) {
         Control.ANSWER -> Color(0xFF159E62)
-        Control.END,Control.DECLINE,Control.CANCEL -> Color(0xFFE74250)
+        Control.END,Control.DECLINE -> Color(0xFFE74250)
+        Control.CANCEL -> Color.Black
         else -> Color(0xFF272729)
     }
     val desc = labels[command] ?: "닫기"
@@ -109,7 +186,11 @@ private fun ActionIcon(command: Control?, diameter: Dp, click: () -> Unit) {
             val stroke = Stroke(2.2f,cap=StrokeCap.Round,join=StrokeJoin.Round)
             fun line(x: Float,y: Float,x2: Float,y2: Float) =
                 drawLine(ink,Offset(x,y),Offset(x2,y2),2.2f,StrokeCap.Round)
-            when(command) {
+            if (command==Control.CANCEL && fill==null) {
+                drawCircle(ink,20f,Offset(12f,12f),style=Stroke(2.5f))
+            }
+            // A timer cancels with a cross. A recorder stops with a square.
+            when(if (command==Control.CANCEL && fill!=null) null else command) {
                 Control.PLAY,Control.RESUME -> drawPath(Path().apply {
                     moveTo(6f,3f); lineTo(21f,12f); lineTo(6f,21f); close()
                 },ink)
@@ -140,7 +221,7 @@ private fun ActionIcon(command: Control?, diameter: Dp, click: () -> Unit) {
                 Control.OPEN -> {
                     line(5f,19f,19f,5f); line(6f,5f,19f,5f); line(19f,5f,19f,18f)
                 }
-                Control.CANCEL -> drawRoundRect(ink,Offset(5f,5f),Size(14f,14f),CornerRadius(2f))
+                Control.CANCEL -> drawRoundRect(coral,Offset(5f,5f),Size(14f,14f),CornerRadius(2f))
                 null -> { line(5f,5f,19f,19f); line(5f,19f,19f,5f) }
                 Control.SEEK -> Unit
             }

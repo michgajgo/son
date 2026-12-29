@@ -28,6 +28,7 @@ class CalibrationRepository(private val context: Context) {
         put("preset",o.preset.name); put("side",o.side.name); put("sense",o.sensitivity)
         put("hide",o.hideText); put("banners",o.banners); put("transparent",o.transparent)
         put("drift",o.drift); put("fullscreen",o.fullscreen)
+        put("cleanStatus",o.cleanStatus); put("showLocked",o.showLocked); put("unlockCheck",o.unlockCheck)
         put("keyboard",o.hideKeyboard); put("secure",o.secureCapture); put("spectrum",o.spectrum)
         put("blocked", JSONArray(o.blocked)); put("allowed",JSONArray(o.allowed))
     }.toString()
@@ -41,7 +42,8 @@ class CalibrationRepository(private val context: Context) {
             obj.optInt("sense",100).coerceIn(60,160),obj.optBoolean("hide",true),obj.optBoolean("banners",true),
             obj.optBoolean("transparent",false),obj.optBoolean("drift",true),obj.optBoolean("fullscreen",true),
             packages("blocked"), packages("allowed"),obj.optBoolean("keyboard",false),
-            obj.optBoolean("secure",false),obj.optBoolean("spectrum",false))
+            obj.optBoolean("secure",false),obj.optBoolean("spectrum",false),
+            obj.optBoolean("cleanStatus",true),obj.optBoolean("showLocked",true),obj.optBoolean("unlockCheck",false))
     }.getOrDefault(Options())
     suspend fun read(): Saved {
         val prefs = context.profiles.data.first()

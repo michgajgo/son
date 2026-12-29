@@ -5,6 +5,8 @@ import kotlin.math.*
 data class Screen(val width: Int, val height: Int, val density: Int, val rotation: Int, val display: Int) {
     val profile get() = "${display}_${min(width, height)}_${max(width, height)}_$density"
     val portrait get() = width > 0 && height > width && density > 0
+    // Reference canvas for the 393 x 852 compact presentation. Scale once per display.
+    fun points(pt: Float) = (pt * width / 393f).roundToInt()
     fun px(dp: Int) = (density.coerceIn(1, 1600) / 160f * dp).roundToInt()
 }
 
@@ -21,7 +23,7 @@ data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
 data class Calibration(
     val x: Int = 0, val y: Int = 0, val width: Int = 100, val height: Int = 100,
     val round: Int = 100, val wings: Int = 100, val margin: Int = 10,
-    val cardHeight: Int = 196, val top: Int = 0, val corner: Int = 42
+    val cardHeight: Int = 160, val top: Int = 0, val corner: Int = 42
 ) {
     fun safe() = Calibration(x.coerceIn(-80,80), y.coerceIn(-80,80), width.coerceIn(40,260),
         height.coerceIn(40,260), round.coerceIn(0,100), wings.coerceIn(40,200),
@@ -41,7 +43,18 @@ data class Calibration(
     }
 }
 data class Pill(val box: Box, val radius: Float)
-data class Measurement(val screen: Screen, val hole: Box?)
+data class Measurement(val screen: Screen, val hole: Box?, val statusInset: Int = 0) {
+    val statusHeight: Int get() {
+        val band = max(statusInset, (hole?.centerY ?: 0f).roundToInt()+screen.points(21f))
+        return band.coerceIn(0,min(screen.height.coerceAtLeast(0),screen.points(64f).coerceAtLeast(0)))
+    }
+
+    // A fixed display origin prevents a WindowManager relocation racing a Compose draw.
+    fun viewport(): Box = Box(0,0,screen.width.coerceAtLeast(0),
+        maxOf(screen.px(326),screen.points(200f),statusHeight,
+            (hole?.centerY ?: 0f).roundToInt()+80+screen.points(112f))
+            .coerceIn(0,screen.height.coerceAtLeast(0)))
+}
 
 object CutoutGeometry {
     fun detect(screen: Screen, rects: List<Box>, safeTop: Int): Box? {
@@ -59,9 +72,8 @@ object PillBoundsCalculator {
         val s = m.screen
         if (!s.portrait || !h.inside(s)) return null
         val c = calibration.safe()
-        val diameter = max(h.width, h.height) * scale
-        val w = (diameter * 2.96f * c.width / 100).roundToInt().coerceIn(1, s.width)
-        val height = (diameter * 1.08f * c.height / 100).roundToInt().coerceIn(1, s.height)
+        val w = (max(s.points(126f),h.width) * scale * c.width/100f).roundToInt().coerceIn(1,s.width)
+        val height = (s.points(36.67f) * scale * c.height/100f).roundToInt().coerceIn(1,s.height)
         val x = (h.centerX + c.x - w/2f).roundToInt().coerceIn(0,s.width-w)
         val y = (h.centerY + c.y - height/2f).roundToInt().coerceIn(0,s.height-height)
         return Pill(Box(x,y,x+w,y+height),min(w,height) * (c.round / 200f))

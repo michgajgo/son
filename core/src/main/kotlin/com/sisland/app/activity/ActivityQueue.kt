@@ -52,7 +52,7 @@ data class ActivityQueue(
     fun hide(key: String) = if (ordered.any { it.key == key })
         remove(key).copy(hidden = hidden + key) else this
 
-    fun expand(key: String?) = copy(expanded = key?.takeIf { id -> visible.any { it.key == id } })
+    fun expand(key: String?) = copy(expanded = key?.takeIf { id -> ordered.any { it.key == id } })
     fun swipe(step: Int): ActivityQueue {
         if (ordered.size < 2) return this
         if (expanded != null) {

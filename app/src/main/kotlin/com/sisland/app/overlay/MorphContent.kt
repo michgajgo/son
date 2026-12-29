@@ -14,6 +14,9 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import com.sisland.app.state.CardStyle
+import com.sisland.app.state.cardStyle
 import androidx.compose.ui.unit.*
 import com.sisland.app.activity.*
 import com.sisland.app.geometry.Box as Bounds
@@ -30,7 +33,9 @@ internal fun android.graphics.Path.outline(frame: Frame, window: Bounds) {
     val r = l+b.width
     val d = t+b.height
     val a = frame.main.radius
-    val k = a*.68f
+    // Circular caps on a compact pill, softer continuous corners as it opens.
+    val squareness = (1f - 2f*a / min(b.width,b.height).coerceAtLeast(1)).coerceIn(0f,1f)
+    val k = a*(.55228475f + .18f*(squareness*2).coerceAtMost(1f))
     moveTo(l+a,t)
     lineTo(r-a,t)
     cubicTo(r-a+k,t,r,t+a-k,r,t+a)
@@ -88,6 +93,10 @@ internal fun Stagger(wait: Long,content: @Composable RowScope.() -> Unit) {
     LaunchedEffect(Unit) { delay(wait); phase.animateTo(1f,spring(.71f,410f)) }
     Row(Modifier.graphicsLayer {
         alpha = phase.value.coerceIn(0f,1f)
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val blur = (1f-alpha)*2.4.dp.toPx()
+            renderEffect = if (blur > .6f) BlurEffect(blur,blur) else null
+        }
         scaleX = .85f+phase.value*.15f
         scaleY = scaleX
     },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp),content=content)
@@ -124,7 +133,7 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                 var released = false
                 val slop = viewConfiguration.touchSlop
                 val threshold = 38.dp.toPx()*100f/active.sensitivity.coerceIn(60,160)
-                val stationary = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                val stationary = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis.coerceAtMost(350L)) {
                     while (true) {
                         val event = awaitPointerEvent()
                         val e = event.changes.firstOrNull { it.id == down.id }
@@ -170,12 +179,22 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
     }
     val target = scene.morph.target
     Box(Modifier.fillMaxSize().clipToBounds().then(gesture)) {
+        // Compact glyphs use the same point grid as their wings, including on zoomed displays.
+        // Keep the user's screen density for gesture thresholds and the resizable full card.
+        val full = scene.expanded?.cardStyle() == CardStyle.FULL
+        val grid = scene.morph.layout.screen.width / 393f
+        val iconScale = min(1f,target.main.box.height/(grid*36.67f))
+        val density = if (full) LocalDensity.current else Density((grid*iconScale).coerceAtLeast(.5f))
         @Composable fun Slot(index: Int, bounds: Bounds, id: String?, content: @Composable () -> Unit) {
             val selected = id != null && id == pressed
             val bounce by animateFloatAsState(if (selected) .96f else 1f,spring(.7f,420f),label="누르기")
             val shift by animateFloatAsState(if (selected) drag else 0f,spring(.72f,410f),label="밀기")
             // Measure contents once at their destination. Layer properties follow the same spring as the outline.
-            Layout(content = { Box(Modifier.fillMaxSize().clipToBounds(),contentAlignment=Alignment.Center) { content() } }) { children, constraints ->
+            Layout(content = {
+                CompositionLocalProvider(LocalDensity provides density) {
+                    Box(Modifier.fillMaxSize().clipToBounds(),contentAlignment=Alignment.Center) { content() }
+                }
+            }) { children, constraints ->
                 val child = children.single().measure(Constraints.fixed(bounds.width,bounds.height))
                 layout(constraints.maxWidth,constraints.maxHeight) {
                     child.placeWithLayer(0,0) {
@@ -188,8 +207,10 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                             transformOrigin = TransformOrigin.Center
                             translationX = b.centerX-window.left-bounds.width/2f+shift+direction*progress*22.dp.toPx()
                             translationY = b.centerY-window.top-bounds.height/2f
-                            scaleX = b.width.toFloat()/bounds.width*bounce
-                            scaleY = b.height.toFloat()/bounds.height*bounce
+                            val ratio = min(b.width.toFloat()/bounds.width,b.height.toFloat()/bounds.height)
+                            val factor = if (index == 0) ratio.coerceIn(.84f,1.02f) else ratio.coerceIn(0f,1.03f)
+                            scaleX = factor*bounce
+                            scaleY = factor*bounce
                         }
                     }
                 }
@@ -205,6 +226,9 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                     expanded!=null -> ExpandedCard(expanded,scene.morph.header,actions)
                     scene.pulse!=null -> MiniEvent(scene.pulse,scene.morph.layout)
                     body.isNotEmpty() -> IslandContent(body,scene.morph.layout,scene.spectrum)
+                    scene.locked -> Box(Modifier.fillMaxSize().padding(start=10.dp),contentAlignment=Alignment.CenterStart) {
+                        LockMark(false)
+                    }
                 }
             }
         }

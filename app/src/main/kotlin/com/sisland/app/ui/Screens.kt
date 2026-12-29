@@ -53,12 +53,12 @@ fun OnboardingScreen(s: IslandState, unrestricted: Boolean, launchSettings: (Des
     var help by rememberSaveable { mutableStateOf(false) }
     val p = s.permissions
     Heading(if (s.onboarded) "권한 확인" else "S 아일랜드 설정")
-    Detail("전면 카메라 양옆에 음악, 전화, 시계 활동을 최대 3개까지 표시해요. 두 가지 필수 설정을 마치고 메인 화면에서 켜 주세요.")
+    Detail("두 가지 권한을 허용한 뒤 메인 화면에서 켜세요. 상단에 시간과 필수 아이콘만 남기고, 카메라 양쪽에 활동을 표시해요.")
     LinearProgressIndicator(progress = { listOf(p.accessibility,p.notifications).count { it } / 2f },
         modifier = Modifier.fillMaxWidth())
     Column(Modifier.fillMaxWidth().background(Color.White, Panel).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PermissionStep("1. 접근성 서비스", "설치된 앱에서 S 아일랜드를 켜세요. 앱 이름과 창 종류로 보안 앱에서 알약을 숨겨요. 화면 글자나 입력값은 조회하지 않아요.",
+        PermissionStep("1. 접근성 서비스", "설치된 앱에서 S 아일랜드를 켜세요. 기본 설정에서는 단색 표시줄이 통신사와 알림 아이콘을 가려요. 화면 글자나 입력값은 조회하지 않아요.",
             p.accessibility, "접근성 설정") { launchSettings(Destination.ACCESS) }
         HorizontalDivider()
         PermissionStep("2. 알림 접근", "음악과 통화, 시계, 진행률을 표시하고 일반 알림은 기본적으로 내용 없이 알려요. 알림·음악 정보를 저장하거나 외부로 보내지 않아요.",
@@ -136,9 +136,9 @@ fun HomeScreen(s: IslandState, controller: IslandController, setup: () -> Unit, 
         }
     }
     Column(Modifier.fillMaxWidth().background(Color.White, Panel)) {
-        MenuRow("표시와 개인정보", "분리 버블, 제스처, 앱별 숨김과 백업",options)
+        MenuRow("크기와 위치", "추천 비율 복원과 모션 미리보기", calibrate)
         HorizontalDivider(Modifier.padding(horizontal = 20.dp))
-        MenuRow("카메라 미세 보정", "위치, 크기와 모서리 조정", calibrate)
+        MenuRow("표시와 개인정보", "상태바, 잠금화면, 제스처와 앱별 숨김",options)
         HorizontalDivider(Modifier.padding(horizontal = 20.dp))
         MenuRow("빠른 설정에 추가", "알림창에서 바로 켜고 끄기", tile)
         HorizontalDivider(Modifier.padding(horizontal = 20.dp))

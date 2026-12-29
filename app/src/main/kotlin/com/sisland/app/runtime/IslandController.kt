@@ -1,6 +1,7 @@
 package com.sisland.app.runtime
 
 import android.app.Application
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.sisland.app.DeviceGate
@@ -38,6 +39,8 @@ class IslandController(private val app: Application) {
     private var hub: LiveHub? = null
     private var guard: VisibilityGuard? = null
     private var banner: Job? = null
+    private val delayedCharge = WakeCharge()
+    private var sawKeyguard = false
     private var retry: Job? = null
     private var backoff = 1000L
     private val interactions = Interactions(::perform,::expand) { key ->
@@ -102,6 +105,8 @@ class IslandController(private val app: Application) {
             hub = null
             guard = null
             banner?.cancel(); banner = null
+            delayedCharge.remember(null,0L)
+            sawKeyguard = false
             val old = listener.get()
             listener.clear()
             flow.value = current.copy(listenerReady = false)
@@ -161,7 +166,10 @@ class IslandController(private val app: Application) {
             val notifications = listener.get() ?: return stop(Reason.DISCONNECTED)
             val feed = LiveHub(notifications, life, { queue ->
                 if (!life.closed && queue != current.queue) {
-                    if (queue.ordered.firstOrNull()?.kind == com.sisland.app.activity.Kind.CALL) {
+                    if (queue.ordered.firstOrNull()?.kind == com.sisland.app.activity.Kind.CALL ||
+                        (current.pulse?.type == Mini.RECORD && queue.ordered.any {
+                            it.face == com.sisland.app.activity.Face.RECORD || it.face == com.sisland.app.activity.Face.SCREEN
+                        })) {
                         banner?.cancel()
                         flow.value = current.copy(pulse=null)
                     }
@@ -172,7 +180,7 @@ class IslandController(private val app: Application) {
             hub = feed
             feed.start()
             if (life.closed) return
-            runCatching { SystemSignals(app,life,::pulse).watch() }
+            runCatching { SystemSignals(app,life,::pulse,::chargerChanged).watch() }
             val driftJob = scope.launch {
                 while (isActive) {
                     delay(60000)
@@ -216,15 +224,35 @@ class IslandController(private val app: Application) {
         g.event(type,pkg)
         remeasure()
     }
+    fun focusChanged(source: IslandNotificationListener, active: Boolean) {
+        if (source === listener.get()) pulse(if (active) Pulse(Mini.FOCUS_ON,"켬") else Pulse(Mini.FOCUS_OFF,"끔"))
+    }
+
+    private fun chargerChanged(level: Int?) {
+        delayedCharge.remember(level,SystemClock.elapsedRealtime())
+        if (level == null) {
+            if (current.pulse?.type == Mini.CHARGE) {
+                banner?.cancel()
+                flow.value = current.copy(pulse=null)
+                render()
+            }
+        } else if (current.reason == null && tracker?.asleep() == false) {
+            delayedCharge.take(SystemClock.elapsedRealtime())?.let(::pulse)
+        }
+    }
+
     private fun pulse(p: Pulse) {
-        if (current.phase != Phase.RUNNING || current.reason!=null || current.keyguard || current.preview!=null || current.queue.expanded!=null ||
+        if (current.phase != Phase.RUNNING || current.reason!=null || current.preview!=null ||
+            current.queue.expanded!=null || (current.keyguard && (!current.options.showLocked || !p.type.lockSafe)) ||
             current.queue.ordered.firstOrNull()?.kind == com.sisland.app.activity.Kind.CALL) return
+        if (current.pulse?.type == Mini.CHARGE && (p.type == Mini.UNLOCK || p.type == Mini.UNLOCK_CHECK)) return
+        if (p.type == Mini.RECORD && current.queue.ordered.any { it.face == com.sisland.app.activity.Face.RECORD }) return
         banner?.cancel()
         flow.value = current.copy(pulse=p)
         render()
         if (!current.active) return
         banner = scope.launch {
-            delay(2000)
+            delay(p.type.durationMs)
             if (current.pulse === p) { flow.value=current.copy(pulse=null); render() }
         }
     }
@@ -244,15 +272,24 @@ class IslandController(private val app: Application) {
             val m = t.read()
             val asleep = t.asleep()
             val keyguard = t.locked()
+            val unlocked = !asleep && !keyguard && sawKeyguard
+            if (!asleep) sawKeyguard = keyguard
             // Publish only the completed measurement. IME insets must not produce a hidden frame.
             val measuring = IslandReducer.apply(current, IslandEvent.Measuring(id))
             val measured = IslandReducer.apply(measuring, IslandEvent.Measured(id,measuring.revision,m,asleep))
             val hidden = measured.reason ?: if (keyguard) null else guard?.reason(current.options,t.barsHidden())
             flow.value = measured.copy(calibration = calibrationFor(m), reason=hidden, keyguard=keyguard,
                 preview=if (keyguard) null else current.preview,
-                pulse=if (hidden==null && !keyguard) current.pulse else null)
+                pulse=current.pulse?.takeIf { hidden==null && (!keyguard || it.type.lockSafe) })
             if ((hidden!=null || keyguard) && current.queue.expanded!=null) hub?.expand(null)
             render()
+            if (hidden == null && !asleep) {
+                val charging = delayedCharge.take(SystemClock.elapsedRealtime())
+                if (charging != null) pulse(charging)
+                else if (unlocked && current.options.showLocked) {
+                    pulse(Pulse(if (current.options.unlockCheck) Mini.UNLOCK_CHECK else Mini.UNLOCK,""))
+                }
+            }
         } catch (_: RuntimeException) { stop(Reason.WINDOW) }
     }
 
@@ -314,7 +351,7 @@ class IslandController(private val app: Application) {
     fun options(o: Options) {
         if (current.options.hideKeyboard != o.hideKeyboard) runCatching { guard?.configure(o) }
         flow.value=current.copy(options=o,pulse=null)
-        remeasure()
+        if (current.preview != null && !current.active) render() else remeasure()
         save()
     }
     fun maintain(mode: Maintenance) {

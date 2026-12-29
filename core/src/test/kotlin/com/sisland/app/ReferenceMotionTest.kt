@@ -1,0 +1,142 @@
+package com.sisland.app
+
+import com.sisland.app.activity.*
+import com.sisland.app.geometry.*
+import com.sisland.app.state.*
+import org.junit.Assert.*
+import org.junit.Test
+import kotlin.random.Random
+
+class ReferenceMotionTest {
+    private val s = Screen(1179,2556,480,0,0)
+    private val m = Measurement(s,Box(555,53,624,121),140)
+    private val base = PillBoundsCalculator.calculate(m,Calibration())!!
+    private fun shape(count: Int, style: CardStyle? = null, event: Mini? = null) =
+        Morph.make(base,m,count,style!=null,event!=null,Options(),Calibration(),style ?: CardStyle.FULL,event)
+
+    @Test fun scalesCompactAndWingsOnOnePointGrid() {
+        assertEquals(378,base.box.width)
+        assertEquals(110,base.box.height)
+        assertEquals(55f,base.radius,0f)
+        val single = shape(1).layout
+        assertEquals(660,single.target.box.width)
+        assertEquals(157,single.gapStart-single.target.box.left)
+        assertEquals(157,single.target.box.right-single.gapEnd)
+        for (dpi in listOf(320,420,560,640)) {
+            val other = m.copy(screen=s.copy(density=dpi))
+            assertEquals(base,PillBoundsCalculator.calculate(other,Calibration()))
+        }
+    }
+
+    @Test fun onlyShortCardsUseCapsuleHeightAndWideChargeIsTransient() {
+        for (style in listOf(CardStyle.CALL,CardStyle.TIMER,CardStyle.RECORDER)) {
+            val short = shape(1,style).target.main
+            assertEquals(252,short.box.height)
+            assertEquals(126f,short.radius,0f)
+        }
+        assertEquals(Box(30,0,1149,480),shape(1,CardStyle.FULL).target.bounds)
+        assertEquals(1074,shape(0,event=Mini.CHARGE).target.bounds.width)
+        assertEquals(2950L,Mini.CHARGE.durationMs)
+        assertTrue(Mini.UNLOCK.durationMs < Mini.SILENT.durationMs)
+    }
+
+    @Test fun detachedActivitiesLeaveSpaceForStatusAndHitTargets() {
+        val triple = shape(3).target
+        assertNotNull(triple.bubble)
+        assertNotNull(triple.opposite)
+        assertTrue(triple.bounds.left >= s.points(58f))
+        assertTrue(triple.bounds.right <= s.points(317f))
+        assertEquals(110,triple.bubble!!.width)
+        assertEquals(110,triple.opposite!!.height)
+        assertTrue(m.statusHeight >= base.box.bottom)
+    }
+
+    @Test fun interruptionsKeepCameraAtCenterAndFrameInFixedWindow() {
+        var from = Frame(base)
+        val random = Random(948)
+        val states = listOf(shape(0),shape(1),shape(2),shape(3),shape(1,CardStyle.FULL),
+            shape(1,CardStyle.CALL),shape(0,event=Mini.CHARGE))
+        val viewport = m.viewport()
+        assertEquals(0,viewport.left)
+        assertEquals(0,viewport.top)
+        repeat(500) {
+            val next = states.random(random)
+            for (fraction in listOf(0f,.1f,.4f,.65f,.85f,1.04f,1f)) {
+                val frame = next.at(from,fraction)
+                assertEquals(s.width/2f,frame.main.box.centerX,1f)
+                assertEquals(viewport,viewport.union(frame.bounds))
+            }
+            from = next.at(from,random.nextFloat())
+        }
+    }
+
+    @Test fun musicKeepsCenterWhenTimerDetachesAndFourthIsPromoted() {
+        val music = LiveItem("m",Kind.MEDIA,5,face=Face.MUSIC,track=Track("track",true,null))
+        val timer = LiveItem("t",Kind.TIMER,2,face=Face.TIMER)
+        val q = ActivityQueue().put(timer).put(music)
+        assertEquals(listOf(music,timer),q.presented(false))
+        val full = q.put(LiveItem("1",Kind.PROGRESS,6)).put(LiveItem("2",Kind.PROGRESS,7))
+        assertEquals(listOf("m","t","1"),full.presented(false).map { it.key })
+        assertEquals("m",full.expand("m").expanded)
+        assertEquals(listOf("t","1","2"),full.hide("m").presented(false).map { it.key })
+        assertEquals("call",full.put(LiveItem("call",Kind.CALL,8)).presented(false).first().key)
+    }
+
+    @Test fun keyguardBlocksMetadataActionsAndPrivateEvents() {
+        val song = LiveItem("m",Kind.MEDIA,5,face=Face.MUSIC,track=Track("private",true,object:Artwork{}),
+            controls=setOf(Control.OPEN,Control.PAUSE))
+        val queue = ActivityQueue().put(song).put(LiveItem("map",Kind.PROGRESS,4,distance="300m"))
+        val locked = queue.presented(true)
+        assertEquals("",locked.first().track!!.title)
+        assertNull(locked.first().track!!.art)
+        assertTrue(locked.first().controls.isEmpty())
+        assertNull(locked.last().distance)
+        assertEquals("private",queue.presented(false).first().track!!.title)
+        assertTrue(Mini.CHARGE.lockSafe)
+        assertFalse(Mini.NOTICE.lockSafe)
+        val state = IslandState(phase=Phase.RUNNING,measurement=m,keyguard=true)
+        assertTrue(state.visible && state.options.cleanStatus)
+        assertFalse(state.copy(options=Options(showLocked=false)).visible)
+        assertFalse(state.copy(reason=Reason.LOCKED).visible)
+    }
+
+    @Test fun chargingWhenPanelWakesIsConsumedOnceAndCancelledOnUnplug() {
+        val charge = WakeCharge()
+        charge.remember(32,11)
+        assertEquals(32,charge.take(2500)?.level)
+        assertNull(charge.take(2501))
+        charge.remember(52,3000)
+        charge.remember(null,3010)
+        assertNull(charge.take(3100))
+        charge.remember(54,3200)
+        assertNull(charge.take(18201))
+    }
+
+    @Test fun recorderCountdownRequiresAnExplicitStartAndStopsAtZero() {
+        assertEquals(3,LiveClock.recordingCountdown("3초 후 화면 녹화 시작"))
+        assertEquals(2,LiveClock.recordingCountdown("Screen recording starts in 2 seconds"))
+        assertNull(LiveClock.recordingCountdown("화면 녹화 00:03"))
+        assertNull(LiveClock.recordingCountdown("13초 후 시작"))
+        val recorder = LiveItem("r",Kind.PROGRESS,0,face=Face.SCREEN,clock=ClockReading(3000,true))
+        assertEquals("3",recorder.compactValue(0))
+        assertEquals("1",recorder.compactValue(2500))
+        assertNull(recorder.compactValue(3000))
+        assertEquals("00:03",recorder.copy(clock=ClockReading(0,false)).compactValue(3000))
+        val tile = shape(0,event=Mini.UNLOCK_CHECK).target.main.box
+        assertEquals(tile.width,tile.height)
+        assertFalse(Mini.UNLOCK_CHECK.lockSafe)
+    }
+
+    @Test fun ongoingServicesAndTransportNeverSpawnPhantomProgress() {
+        fun accepts(pkg: String, status: Int = -1, transport: Boolean = false) =
+            ActivityPolicy.progressCandidate(pkg,true,false,false,status<0,status,100,transport)
+        assertFalse(accepts("com.samsung.android.smartsuggestions",25))
+        assertFalse(accepts("com.android.systemui",10))
+        assertFalse(accepts("background.service"))
+        assertFalse(accepts("player",30,true))
+        assertFalse(accepts("background.service",0))
+        assertTrue(accepts("com.android.providers.downloads"))
+        assertTrue(accepts("com.nhn.android.nmap"))
+        assertTrue(accepts("transfer",30))
+    }
+}

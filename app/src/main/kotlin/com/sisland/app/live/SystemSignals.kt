@@ -5,11 +5,12 @@ import android.bluetooth.BluetoothHeadset
 import android.content.*
 import android.content.pm.PackageManager
 import android.media.*
+import android.hardware.camera2.CameraManager
 import android.os.*
 import androidx.core.content.ContextCompat
 import com.sisland.app.state.*
 
-class SystemSignals(private val context: Context, private val life: OverlaySession, private val mini: (Pulse) -> Unit) {
+class SystemSignals(private val context: Context, private val life: OverlaySession, private val mini: (Pulse) -> Unit, private val charger: (Int?) -> Unit) {
     private val audio = requireNotNull(context.getSystemService(AudioManager::class.java))
     private val handler = Handler(Looper.getMainLooper())
     private var ringer = audio.ringerMode
@@ -26,9 +27,9 @@ class SystemSignals(private val context: Context, private val life: OverlaySessi
                     Intent.ACTION_BATTERY_CHANGED -> {
                         val pct = Privacy.progress(i.getIntExtra(BatteryManager.EXTRA_LEVEL,-1),i.getIntExtra(BatteryManager.EXTRA_SCALE,100)) ?: return
                         val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED,0) != 0
-                        val scarce = !plugged && (i.getBooleanExtra(BatteryManager.EXTRA_BATTERY_LOW,false) || pct <= 15)
-                        if (plugged && charging == false) mini(Pulse(Mini.CHARGE,"충전 시작",pct))
-                        else if (scarce && low == false) mini(Pulse(Mini.LOW,"배터리 부족",pct))
+                        val scarce = !plugged && (i.getBooleanExtra(BatteryManager.EXTRA_BATTERY_LOW,false) || pct <= 20)
+                        if (plugged != charging) charger(if (plugged) pct else null)
+                        if (scarce && low == false) mini(Pulse(Mini.LOW,"배터리 부족",pct))
                         charging = plugged; low = scarce
                     }
                     AudioManager.RINGER_MODE_CHANGED_ACTION -> {
@@ -64,7 +65,7 @@ class SystemSignals(private val context: Context, private val life: OverlaySessi
             override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
                 if (life.closed) return
                 val active = configs.isNotEmpty() && audio.mode == AudioManager.MODE_NORMAL
-                if (active && !recording) mini(Pulse(Mini.RECORD,"마이크 사용 중"))
+                if (active && !recording) mini(Pulse(Mini.RECORD,""))
                 recording = active
             }
         }
@@ -73,7 +74,27 @@ class SystemSignals(private val context: Context, private val life: OverlaySessi
             life.onClose { audio.unregisterAudioRecordingCallback(mic) }
         }
         watchHeadsetBattery()
+        watchTorch()
     }
+    private fun watchTorch() {
+        val cameras = context.getSystemService(CameraManager::class.java) ?: return
+        val torch = object : CameraManager.TorchCallback() {
+            private val enabled = mutableSetOf<String>()
+            override fun onTorchModeChanged(cameraId: String, on: Boolean) {
+                if (life.closed) return
+                val before = enabled.isNotEmpty()
+                if (on) enabled.add(cameraId) else enabled.remove(cameraId)
+                if (before != enabled.isNotEmpty())
+                    mini(if (before) Pulse(Mini.TORCH_OFF,"끔") else Pulse(Mini.TORCH_ON,"켬"))
+            }
+            override fun onTorchModeUnavailable(cameraId: String) { enabled.remove(cameraId) }
+        }
+        runCatching {
+            cameras.registerTorchCallback(torch,handler)
+            life.onClose { cameras.unregisterTorchCallback(torch) }
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun watchHeadsetBattery() {
         if (Build.VERSION.SDK_INT >= 31 && context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return

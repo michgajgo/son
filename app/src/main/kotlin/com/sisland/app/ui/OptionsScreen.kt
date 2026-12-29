@@ -63,6 +63,19 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
     }
     var confirm by remember { mutableStateOf<Maintenance?>(null) }
     Top("표시와 개인정보",back)
+    Group("상태바와 잠금화면") {
+        OptionSwitch("시간과 필수 아이콘만 표시",o.cleanStatus) { controller.options(o.copy(cleanStatus=it)) }
+        Detail("삼성 상태바 위에 단색 띠를 표시해요. 왼쪽은 시간, 오른쪽은 소리 모드·Wi-Fi 또는 데이터·배터리예요. 다른 알림과 통신사 표시는 가려져요.")
+        OptionSwitch("잠금화면에 표시",o.showLocked) { controller.options(o.copy(showLocked=it)) }
+        Detail("잠금 중에는 활동과 충전 상태만 보여요. 제목·앨범아트·버튼은 숨겨요.")
+        if (o.showLocked) {
+            Text("잠금 해제 효과",fontWeight=FontWeight.SemiBold)
+            Choices(listOf("자물쇠","초록 체크"),if (o.unlockCheck) 1 else 0) {
+                controller.options(o.copy(unlockCheck=it==1))
+            }
+            Detail("휴대폰 잠금이 풀릴 때만 표시해요. 다른 앱의 인증 결과는 읽지 않아요.")
+        }
+    }
     Group("알약 크기") {
         Choices(Preset.entries.map { it.title },o.preset.ordinal) { controller.options(o.copy(preset=Preset.entries[it])) }
         Text("두 번째 활동의 버블 위치",fontWeight=FontWeight.SemiBold)

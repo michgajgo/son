@@ -11,6 +11,17 @@ object ActivityPolicy {
     private val systemFaces = setOf(Face.TIMER,Face.STOPWATCH,Face.CALL,Face.INCOMING,Face.SCREEN,Face.RECORD,Face.HOTSPOT)
     fun excluded(pkg: String) = pkg in blocked
     fun allows(pkg: String, face: Face?) = !excluded(pkg) && (pkg != SYSTEM_UI || face in systemFaces)
+    // Indeterminate background work and media transport notifications are not delivery trips.
+    fun progressCandidate(pkg: String, ongoing: Boolean, navigation: Boolean, rich: Boolean,
+                          indefinite: Boolean, value: Int, max: Int, transport: Boolean): Boolean {
+        if (transport || !allows(pkg, Face.PROGRESS)) return false
+        if (pkg == "android" || pkg.startsWith("com.samsung.android.") || pkg.startsWith("com.sec.android.")) return false
+        val trip = ongoing && (navigation || pkg in trips)
+        val knownDownload = pkg == "com.android.providers.downloads"
+        return trip || (rich && ongoing) || (indefinite && knownDownload) ||
+            (!indefinite && max > 0 && value in 0 until max && (value > 0 || knownDownload))
+    }
+    private val trips = setOf("com.sampleapp","com.coupang.mobile.eats","net.daum.android.map","com.nhn.android.nmap")
     private val distance = Regex("""(?<![\d.,])([0-9]{1,4}(?:[.,][0-9]{1,2})?)\s*(km|m)(?![a-zA-Z])""", RegexOption.IGNORE_CASE)
     fun distance(hint: String): String? {
         val match = distance.find(hint) ?: return null
@@ -20,8 +31,9 @@ object ActivityPolicy {
 
 /** The only strings permitted on a compact activity, including detached bubbles. */
 fun LiveItem.compactValue(now: Long): String? = when (face) {
-    Face.TIMER, Face.STOPWATCH, Face.CALL -> clock?.seconds(now)?.let {
-        (it/60).toString().padStart(2,'0') + ":" + (it%60).toString().padStart(2,'0')
+    Face.TIMER, Face.STOPWATCH, Face.CALL, Face.RECORD, Face.SCREEN -> clock?.seconds(now)?.let {
+        if (face == Face.SCREEN && clock.countdown) it.takeIf { n -> n > 0 }?.toString()
+        else (it/60).toString().padStart(2,'0') + ":" + (it%60).toString().padStart(2,'0')
     }
     Face.PROGRESS -> distance?.let(ActivityPolicy::distance) ?: percent?.coerceIn(0,100)?.let { "$it%" }
     else -> null

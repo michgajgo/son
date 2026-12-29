@@ -52,14 +52,24 @@ internal fun Wings(layout: LiveLayout, left: @Composable () -> Unit, right: @Com
 internal fun IslandContent(items: List<LiveItem>, layout: LiveLayout, spectrum: Boolean) {
     val item = items.first()
     val now = clockTime(item.clock)
+    val starting = item.face == Face.SCREEN && item.clock?.countdown == true && item.compactValue(now) != null
     Wings(layout, {
         Stagger(15) {
             if (items.size > 1) Badge(item,spectrum)
             else when (item.kind) {
                 Kind.MEDIA -> CoverArt(item)
-                Kind.CALL -> Phone()
+                Kind.CALL -> {
+                    Phone(12)
+                    item.compactValue(now)?.let { Number(it,mint,11) }
+                }
                 Kind.TIMER -> Ring(item,now)
-                else -> Signal(item)
+                else -> when (item.face) {
+                    Face.RECORD -> RecordingTrace(Modifier.size(32.dp,16.dp))
+                    Face.SCREEN -> if (starting) Canvas(Modifier.size(17.dp)) {
+                        drawCircle(Color.White, size.minDimension*.42f,style=Stroke(2.2.dp.toPx()))
+                    } else BreathingDot(coral)
+                    else -> Signal(item)
+                }
             }
         }
     }, {
@@ -67,8 +77,9 @@ internal fun IslandContent(items: List<LiveItem>, layout: LiveLayout, spectrum: 
             if (items.size > 1) {
                 for (other in items.drop(1)) key(other.key) { Badge(other,spectrum) }
             } else when {
+                item.kind == Kind.CALL -> RecordingTrace(Modifier.size(28.dp,12.dp),mint)
                 item.kind == Kind.MEDIA -> Wave(item.track?.playing == true,spectrum)
-                item.compactValue(now) != null -> Number(item.compactValue(now)!!,tint(item),14)
+                item.compactValue(now) != null -> Number(item.compactValue(now)!!,if (starting) Color.White else tint(item),14)
                 item.kind == Kind.PROGRESS -> BreathingDot(tint(item))
             }
         }
@@ -86,10 +97,7 @@ internal fun Badge(item: LiveItem,spectrum: Boolean) {
                 Wave(item.track?.playing == true,spectrum,small=true)
             }
         }
-        Kind.TIMER -> Box(contentAlignment=Alignment.Center) {
-            Ring(item,now,32)
-            if (number!=null) Number(number,amber,8)
-        }
+        Kind.TIMER -> Ring(item,now,21)
         Kind.CALL -> Column(horizontalAlignment=Alignment.CenterHorizontally) {
             Phone(13)
             if (number!=null) Number(number,mint,9)
@@ -122,7 +130,7 @@ internal fun Number(value: String,color: Color,sp: Int) {
 }
 
 @Composable
-private fun clockTime(reading: ClockReading?): Long {
+internal fun clockTime(reading: ClockReading?): Long {
     val now by produceState(SystemClock.elapsedRealtime(),reading) {
         if (reading == null) return@produceState
         while (isActive) {
@@ -149,9 +157,9 @@ internal fun Readout(item: LiveItem, size: Int) {
 }
 
 @Composable
-internal fun CoverArt(item: LiveItem) {
+internal fun CoverArt(item: LiveItem, diameter: Int = 25) {
     val cover = (item.track?.art as? Cover)?.image
-    val modifier = Modifier.size(25.dp).clip(RoundedCornerShape(6.dp))
+    val modifier = Modifier.size(diameter.dp).clip(RoundedCornerShape((diameter*.22f).dp))
     if (cover == null || cover.isRecycled) {
         Canvas(modifier.background(Color(0xFF242329))) {
             drawCircle(Color(0xFF46424F),size.minDimension*.37f)
@@ -186,6 +194,11 @@ private fun Ring(item: LiveItem,now: Long,diameter: Int = 20) {
         val r = (size.minDimension-line.width).coerceAtLeast(0f)/2
         drawCircle(color.copy(.25f),r,style=line)
         drawArc(color,-90f,if (ended) 360f else arc*360f,false,center-Offset(r,r),Size(2*r,2*r),style=line)
+        if (item.kind==Kind.TIMER) {
+            val theta = arc*2f*PI.toFloat()
+            drawLine(color,center,center+Offset(sin(theta),-cos(theta))*r*.56f,line.width,StrokeCap.Round)
+            drawCircle(color,line.width*.65f)
+        }
     }
 }
 
@@ -233,6 +246,23 @@ private fun Signal(item: LiveItem) {
                 drawRoundRect(lilac,cornerRadius=CornerRadius(d*.18f))
                 drawLine(Color.Black,Offset(d*.43f,0f),Offset(d*.43f,d*.39f),d*.14f)
             }
+        }
+    }
+}
+
+/** Decorative recording/activity indicator. No call or microphone audio is sampled. */
+@Composable
+internal fun RecordingTrace(modifier: Modifier, color: Color = coral) {
+    val transition = rememberInfiniteTransition(label="파형")
+    val phase by transition.animateFloat(0f,2f*PI.toFloat(),
+        infiniteRepeatable(tween(1600,easing=LinearEasing)),label="흐름")
+    Canvas(modifier) {
+        val step = 2.6.dp.toPx()
+        val n = (size.width/step).toInt().coerceIn(2,128)
+        for (i in 0 until n) {
+            val x = (i+.5f)*size.width/n
+            val h = size.height*(.05f+.34f*abs(sin(phase+i*.71f)*cos(phase*2-i*.33f)))
+            drawLine(color,Offset(x,center.y-h),Offset(x,center.y+h),1.45.dp.toPx(),StrokeCap.Round)
         }
     }
 }

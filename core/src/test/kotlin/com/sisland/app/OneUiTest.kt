@@ -64,7 +64,7 @@ class OneUiTest {
 
     @Test fun expandedUsesDisplayEdgesAndTripleHasIndependentTargets() {
         val card = morph(Calibration(),card=true).target.main
-        assertEquals(Box(35,0,1405,686),card.box)
+        assertEquals(Box(35,0,1405,560),card.box)
         assertEquals(147f,card.radius,0f)
         val t = morph(Calibration()).target
         assertTrue(t.opposite!!.right < t.main.box.left && t.bubble!!.left > t.main.box.right)

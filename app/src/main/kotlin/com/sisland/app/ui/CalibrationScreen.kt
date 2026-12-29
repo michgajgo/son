@@ -77,7 +77,7 @@ fun PillPreview(s: IslandState, guides: Boolean) {
 @Composable
 fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () -> Unit, back: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { Heading("미세 보정") }
+        Box(Modifier.weight(1f)) { Heading("크기와 위치") }
         TextButton(onClick = back) { Text("완료") }
     }
     var mode by rememberSaveable { mutableStateOf(Preview.IDLE) }
@@ -102,9 +102,12 @@ fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () ->
         Button(onClick = retry) { Text("다시 측정") }
         return
     }
-    Detail("감지 영역  ${hole.width} × ${hole.height}px\n중심 X  ${hole.centerX}px    상단 Y  ${hole.top}px\n화면  ${m.screen.width} × ${m.screen.height}  ·  ${m.screen.density}dpi")
-    Detail(if (real) "화면 위 실제 위치에서 미리 볼 수 있어요. 완료하면 원래 활동으로 돌아가요."
-        else "접근성 서비스를 켜면 화면 위에서 세 가지 모양을 미리 볼 수 있어요.")
+    Detail(if (real) "위 버튼을 눌러 실제 위치에서 움직임을 확인하세요. 완료하면 원래 활동으로 돌아가요."
+        else "접근성 서비스를 켜면 실제 위치에서 세 가지 모양을 볼 수 있어요.")
+    Button(onClick = {
+        controller.adjust(Calibration())
+        controller.options(s.options.copy(preset=com.sisland.app.state.Preset.NORMAL))
+    },modifier=Modifier.fillMaxWidth()) { Text("이 화면에 맞는 추천 비율로 복원") }
     val c = s.calibration
     Column(Modifier.fillMaxWidth().background(Color.White, Panel).padding(18.dp)) {
         @Composable fun control(title: String, value: Int, range: IntRange, unit: String, update: (Int) -> Calibration) {
@@ -139,9 +142,6 @@ fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () ->
             if (mode == Preview.ACTIVE) control("활동 좌우 여백", c.wings, 40..200, "%") { c.copy(wings = it) }
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton(onClick = { controller.adjust(Calibration()); controller.save() }) { Text("기본값 복원") }
-        OutlinedButton(onClick = retry) { Text("다시 측정") }
-    }
+    TextButton(onClick=retry) { Text("카메라 위치 다시 측정") }
     Detail("보정값은 화면 해상도와 밀도별로 이 기기에 저장돼요. 기본과 활동의 너비·높이·위치는 함께 바뀌어요.")
 }

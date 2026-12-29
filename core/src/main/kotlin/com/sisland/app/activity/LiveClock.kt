@@ -18,6 +18,12 @@ data class ClockReading(val anchorMs: Long, val countdown: Boolean, val paused: 
 object LiveClock {
     private val duration = Regex("""(?<![\d:])(?:(\d{1,3}):)?(\d{1,2}):([0-5]\d)(?:[.,]\d{1,3})?(?![\d:])""")
     private val korean = Regex("""(?:(\d{1,3})\s*시간\s*)?(?:(\d{1,2})\s*분\s*)?(\d{1,2})\s*초""")
+    // Accept only an explicit recorder start countdown. Elapsed "00:03" is not a countdown.
+    private val startsIn = Regex("""(?:starts? in|starting in)\s*([1-3])\s*(?:s\b|seconds?\b)|(?<![\d:])([1-3])\s*초\s*(?:후|뒤).*?시작""", RegexOption.IGNORE_CASE)
+    fun recordingCountdown(text: String): Int? {
+        val match = startsIn.find(text) ?: return null
+        return (match.groups[1] ?: match.groups[2])?.value?.toIntOrNull()
+    }
     fun parseSeconds(text: String): Int? {
         val m = duration.find(text) ?: korean.find(text) ?: return null
         val (h, min, sec) = m.destructured

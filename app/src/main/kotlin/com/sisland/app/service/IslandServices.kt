@@ -37,7 +37,18 @@ class IslandAccessibilityService : AccessibilityService() {
 }
 
 class IslandNotificationListener : NotificationListenerService() {
-    override fun onListenerConnected() { island.notifications(this, true) }
+    private var focus: Boolean? = null
+    override fun onListenerConnected() {
+        island.notifications(this, true)
+        focus = runCatching { currentInterruptionFilter }.getOrNull()?.let(::inFocus)
+    }
+    private fun inFocus(filter: Int) = filter != android.app.NotificationManager.INTERRUPTION_FILTER_ALL &&
+        filter != android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+    override fun onInterruptionFilterChanged(interruptionFilter: Int) {
+        val next = inFocus(interruptionFilter)
+        if (focus != null && focus != next) island.focusChanged(this,next)
+        focus = next
+    }
     override fun onListenerDisconnected() { island.notifications(this, false) }
     override fun onNotificationPosted(sbn: StatusBarNotification) = island.notification(this, sbn, false)
     override fun onNotificationRemoved(sbn: StatusBarNotification) = island.notification(this, sbn, true)

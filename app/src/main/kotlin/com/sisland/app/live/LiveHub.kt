@@ -110,7 +110,10 @@ class LiveHub(
         val canOpen = Control.OPEN in actions || runCatching {
             source.packageManager.getLaunchIntentForPackage(pkg) != null
         }.getOrDefault(false)
+        val old = queue.ordered.firstOrNull { it.key == id }
+        if (old?.face == Face.INCOMING && item.face != Face.INCOMING && queue.expanded == id) queue=queue.expand(null)
         update(id,item.copy(controls = if (canOpen) actions.keys + Control.OPEN else actions.keys.toSet()))
+        if (item.face == Face.INCOMING && old?.face != Face.INCOMING) queue = queue.expand(id)
     }
 
     private fun other(sbn: StatusBarNotification, id: String): LiveItem? {
@@ -130,8 +133,41 @@ class LiveHub(
                 else -> null
             }
             if (mode != null) {
-                if (!bootstrapping && id !in packages) mini(Pulse(mode,""))
-                return LiveItem(id,Kind.PROGRESS,now,face = Face.valueOf(mode.name))
+                if (!bootstrapping && id !in packages && mode == Mini.HOTSPOT) mini(Pulse(mode,""))
+                val recording = mode == Mini.RECORD || mode == Mini.SCREEN
+                val clock = if (recording) {
+                    val wall = System.currentTimeMillis()
+                    val text = e.getCharSequence(Notification.EXTRA_TEXT)?.take(80)?.toString().orEmpty()
+                    val seconds = if (mode == Mini.SCREEN) LiveClock.recordingCountdown("$hints $text") else null
+                    val down = seconds != null || e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN)
+                    val previous = queue.ordered.firstOrNull { it.key == id }?.clock
+                    val paused = n.actions.orEmpty().any { CallActions.clock(it.title.toString()) == Control.RESUME }
+                    val value = seconds ?: LiveClock.parseSeconds(text)
+                    LiveClock.reading(down,paused,wall,now,n.`when`.takeIf { e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) },
+                        value ?: if (paused) previous?.seconds(now)?.toInt() else null,sbn.postTime)
+                        ?: previous?.takeIf { !it.countdown && !it.paused }
+                        ?: LiveClock.reading(false,false,wall,now,null,previous?.takeIf { it.paused }?.seconds(now)?.toInt() ?: 0,sbn.postTime)
+                } else null
+                if (recording) {
+                    val stop = n.actions.orEmpty().firstOrNull { a ->
+                        a.title?.toString()?.trim()?.lowercase() in setOf("중지","정지","녹화 중지","녹음 중지","stop","stop recording") &&
+                            a.actionIntent?.creatorPackage == pkg
+                    }?.actionIntent
+                    if (stop != null) pending[id] = mapOf(Control.CANCEL to stop)
+                }
+                return LiveItem(id,Kind.PROGRESS,now,face = Face.valueOf(mode.name),clock=clock)
+            }
+        }
+        if (!sensitive && !sbn.isOngoing && (pkg == ActivityPolicy.SYSTEM_UI || pkg.startsWith("com.samsung.") ||
+                pkg.startsWith("com.sec."))) {
+            val hint = e.getCharSequence(Notification.EXTRA_TITLE)?.take(90)?.toString()?.lowercase().orEmpty()
+            if ("screen recording saved" in hint || "화면 녹화 저장" in hint || "화면 녹화가 저장" in hint) {
+                if (!bootstrapping) {
+                    val seconds = LiveClock.parseSeconds(e.getCharSequence(Notification.EXTRA_TEXT)?.take(80)?.toString().orEmpty())?.toLong()
+                        ?: queue.ordered.firstOrNull { it.face==Face.SCREEN }?.clock?.takeUnless { it.countdown }?.seconds(now)
+                    mini(Pulse(Mini.SAVED,"화면 녹화 저장됨",elapsedSec=seconds))
+                }
+                return null
             }
         }
         if (sensitive || pkg == ActivityPolicy.SYSTEM_UI) return null
@@ -147,14 +183,15 @@ class LiveHub(
                 }
             }
         }
-        val ongoing = sbn.isOngoing && (n.category == Notification.CATEGORY_NAVIGATION || pkg in setOf(
-            "com.sampleapp", "com.coupang.mobile.eats", "net.daum.android.map", "com.nhn.android.nmap", "com.android.providers.downloads"))
+        val transport = n.category == Notification.CATEGORY_TRANSPORT || e.containsKey(Notification.EXTRA_MEDIA_SESSION)
+        if (transport) return null
         if (!indefinite && max > 0 && value >= max) {
             if (!bootstrapping && queue.ordered.any { it.key == id && it.face == Face.PROGRESS })
                 mini(Pulse(Mini.COMPLETE,""))
             return null
         }
-        if (rich || indefinite || (max > 0 && value in 0 until max) || ongoing) {
+        if (ActivityPolicy.progressCandidate(pkg,sbn.isOngoing,n.category==Notification.CATEGORY_NAVIGATION,
+                rich,indefinite,value,max,transport)) {
             val navigation = n.category == Notification.CATEGORY_NAVIGATION || pkg == "net.daum.android.map" || pkg == "com.nhn.android.nmap"
             val distance = if (!navigation) null else listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT)
                 .firstNotNullOfOrNull { field -> ActivityPolicy.distance(e.getCharSequence(field)?.take(96)?.toString().orEmpty()) }

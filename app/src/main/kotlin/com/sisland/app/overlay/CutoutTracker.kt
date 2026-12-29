@@ -19,6 +19,7 @@ class DisplayMeasurement(context: Context) {
     private val window = context.createDisplayContext(display)
         .createWindowContext(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null)
     private val wm = requireNotNull(window.getSystemService(WindowManager::class.java))
+    fun dozing() = display.state in setOf(Display.STATE_OFF,Display.STATE_DOZE,Display.STATE_DOZE_SUSPEND)
     fun barsHidden() = !wm.currentWindowMetrics.windowInsets.isVisible(WindowInsets.Type.statusBars())
 
     // Never infer panel coordinates from the activity's multi-window bounds or the tiny overlay.
@@ -31,7 +32,8 @@ class DisplayMeasurement(context: Context) {
             window.resources.configuration.densityDpi.coerceAtLeast(0), display.rotation, display.displayId)
         val cutout = full.windowInsets.displayCutout ?: display.cutout
         val boxes = cutout?.boundingRects.orEmpty().map { Box(it.left, it.top, it.right, it.bottom) }
-        return Measurement(screen, CutoutGeometry.detect(screen, boxes, cutout?.safeInsetTop ?: 0))
+        return Measurement(screen, CutoutGeometry.detect(screen, boxes, cutout?.safeInsetTop ?: 0),
+            full.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top)
     }
 }
 
@@ -56,7 +58,7 @@ class CutoutTracker(
     }
     fun read() = measurements.read()
     fun barsHidden() = measurements.barsHidden()
-    fun asleep() = asleep || source.getSystemService(PowerManager::class.java)?.isInteractive != true
+    fun asleep() = asleep || measurements.dozing() || source.getSystemService(PowerManager::class.java)?.isInteractive != true
     fun locked() = asleep() ||
         source.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
 

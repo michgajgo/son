@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">S 아일랜드</string>
-    <string name="service_description">알약을 표시하고 보안 앱과 선택한 경우 키보드에서 숨기기 위해 창 종류와 사용 중인 앱을 확인해요. 화면 글자와 입력값을 조회하거나 터치를 대신하지 않아요. 앱이나 빠른 설정에서 끌 수 있어요.</string>
+    <string name="service_description">상태바 위에 시간·소리 모드·연결 상태·배터리와 활동을 표시합니다. 보안 앱에서 숨기기 위해 사용 중인 앱과 창 종류를 확인합니다. 화면 글자와 입력값은 읽지 않습니다. 앱에서 원래 상태바로 돌아갈 수 있습니다.</string>
 </resources>

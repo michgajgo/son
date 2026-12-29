@@ -49,8 +49,8 @@ class MainActivity : ComponentActivity() {
                 onBackground = Ink, surface = Color.White, onSurface = Ink)) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
                     val reserve = if (page == "calibrate" && s.accessibilityReady) when (s.preview) {
-                        Preview.EXPANDED -> 304.dp
-                        Preview.ACTIVE, Preview.IDLE -> 92.dp
+                        Preview.EXPANDED -> (s.calibration.cardHeight+s.calibration.top-16).coerceAtLeast(100).dp
+                        Preview.ACTIVE, Preview.IDLE -> 36.dp
                         else -> 0.dp
                     } else 0.dp
                     Box(Modifier.safeDrawingPadding().padding(top=reserve), contentAlignment = Alignment.TopCenter) {
