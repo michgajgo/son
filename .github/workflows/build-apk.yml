@@ -1,0 +1,115 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: island-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      signing: ${{ steps.apk.outputs.signing }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Verify wrapper and prepare Android platform
+        run: |
+          set -eu
+          echo '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
+          chmod +x gradlew
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Unit tests and debug APK
+        env:
+          ISLAND_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          export ISLAND_VERSION_CODE=$((ISLAND_VERSION_CODE + 1000))
+          ./gradlew --no-daemon :core:test :app:assembleDebug
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk out/SIsland-debug.apk
+      - name: Release APK and signature verification
+        id: apk
+        env:
+          ISLAND_VERSION_CODE: ${{ github.run_number }}
+          KEY_B64: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && secrets.ISLAND_KEYSTORE_BASE64 || '' }}
+          ISLAND_STORE_PASSWORD: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && secrets.ISLAND_STORE_PASSWORD || '' }}
+          ISLAND_KEY_ALIAS: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && secrets.ISLAND_KEY_ALIAS || '' }}
+          ISLAND_KEY_PASSWORD: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && secrets.ISLAND_KEY_PASSWORD || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ISLAND_VERSION_CODE=$((ISLAND_VERSION_CODE + 1000))
+          if [[ -z "$KEY_B64$ISLAND_STORE_PASSWORD$ISLAND_KEY_ALIAS$ISLAND_KEY_PASSWORD" ]]; then
+            export ISLAND_TEST_RELEASE=true
+            echo 'signing=Test' >> "$GITHUB_OUTPUT"
+          else
+            : "${KEY_B64:?Missing ISLAND_KEYSTORE_BASE64}" "${ISLAND_STORE_PASSWORD:?Missing store password}"
+            : "${ISLAND_KEY_ALIAS:?Missing key alias}" "${ISLAND_KEY_PASSWORD:?Missing key password}"
+            umask 077
+            export ISLAND_KEYSTORE="$RUNNER_TEMP/island-key.jks"
+            trap 'rm -f "$ISLAND_KEYSTORE"' EXIT
+            printf '%s' "$KEY_B64" | base64 --decode > "$ISLAND_KEYSTORE"
+            unset KEY_B64
+            echo 'signing=Release' >> "$GITHUB_OUTPUT"
+          fi
+          ./gradlew --no-daemon :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk out/SIsland.apk
+          for file in out/*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$file"
+            du -h "$file" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SIsland-debug
+          path: out/SIsland-debug.apk
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SIsland-release
+          path: out/SIsland.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-report
+          path: core/build/reports/tests/test/
+          if-no-files-found: warn
+
+  publish:
+    needs: build
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SIsland-release
+          path: release
+      - name: Publish installable APK to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-build.${{ github.run_number }}.${{ github.run_attempt }}
+          target_commitish: ${{ github.sha }}
+          name: S 아일랜드 v1.0.0 · ${{ needs.build.outputs.signing }} ${{ github.run_number }}
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: release/SIsland.apk
+          body: |
+            갤럭시 S24 이상 전용 · 아래 SIsland.apk를 다운로드하세요.
+            ${{ needs.build.outputs.signing == 'Test' && '임시 서명 테스트판입니다. 이전 테스트판과 서명이 다르면 삭제 후 재설치가 필요하며 기존 설정이 지워집니다.' || '고정 키로 서명한 정식 Release입니다.' }}

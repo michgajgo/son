@@ -1,0 +1,65 @@
+package com.sisland.app.activity
+
+/** Monotonic anchor: wall-clock changes never make a live interval jump. */
+data class ClockReading(val anchorMs: Long, val countdown: Boolean, val paused: Boolean = false) {
+    fun seconds(elapsed: Long): Long = when {
+        paused -> anchorMs
+        countdown -> anchorMs - elapsed
+        else -> elapsed - anchorMs
+    }.coerceAtLeast(0).let { if (countdown) (it + 999) / 1000 else it / 1000 }
+
+    fun nextDelay(elapsed: Long): Long {
+        val diff = if (countdown) anchorMs - elapsed else elapsed - anchorMs
+        if (paused || (countdown && diff <= 0)) return 0
+        return if (countdown) (diff - 1) % 1000 + 1 else 1000 - Math.floorMod(diff, 1000L)
+    }
+}
+
+object LiveClock {
+    private val duration = Regex("""(?<![\d:])(?:(\d{1,3}):)?(\d{1,2}):([0-5]\d)(?:[.,]\d{1,3})?(?![\d:])""")
+    private val korean = Regex("""(?:(\d{1,3})\s*시간\s*)?(?:(\d{1,2})\s*분\s*)?(\d{1,2})\s*초""")
+    fun parseSeconds(text: String): Int? {
+        val m = duration.find(text) ?: korean.find(text) ?: return null
+        val (h, min, sec) = m.destructured
+        val minutes = min.toIntOrNull() ?: 0
+        if (h.isNotEmpty() && minutes >= 60 || sec.toInt() >= 60) return null
+        return (h.toIntOrNull() ?: 0) * 3600 + minutes * 60 + sec.toInt()
+    }
+    fun format(seconds: Long): String {
+        fun two(n: Long) = n.toString().padStart(2,'0')
+        val h = seconds / 3600
+        return (if (h > 0) "$h:" else "") + two(seconds / 60 % 60) + ":" + two(seconds % 60)
+    }
+    fun reading(countdown: Boolean, paused: Boolean, wall: Long, elapsed: Long,
+                chronoWall: Long?, textSec: Int?, posted: Long): ClockReading? {
+        if (!paused && chronoWall != null) {
+            val delta = chronoWall - wall
+            if (delta in -604800000L..604800000L && (countdown || delta <= 0))
+                return ClockReading(elapsed + delta, countdown)
+        }
+        if (textSec == null || textSec !in 0..3599999) return null
+        val ms = textSec * 1000L
+        if (paused) return ClockReading(ms, countdown, true)
+        val base = elapsed - (wall - posted).coerceIn(0L,604800000L)
+        return ClockReading(if (countdown) base + ms else base - ms, countdown)
+    }
+}
+
+object CallActions {
+    fun identify(label: String): Control? = when (label.trim().lowercase()) {
+        "받기", "응답", "전화 받기", "전화받기", "수락", "통화 수락", "answer", "accept" -> Control.ANSWER
+        "거절", "수신 거절", "거부", "전화 거절", "decline", "reject" -> Control.DECLINE
+        "종료", "통화 종료", "전화 끊기", "끊기", "hang up", "end call", "end" -> Control.END
+        "스피커", "스피커 켜기", "스피커 끄기", "speaker", "speaker on", "speaker off" -> Control.SPEAKER
+        "음소거", "음소거 해제", "mute", "unmute" -> Control.MUTE
+        else -> null
+    }
+    fun allowed(incoming: Boolean, control: Control): Boolean = if (incoming)
+        control == Control.ANSWER || control == Control.DECLINE else control in setOf(Control.END,Control.MUTE,Control.SPEAKER)
+    fun clock(label: String): Control? = when(label.trim().lowercase()) {
+        "일시정지","일시 정지","일시 중지","pause" -> Control.PAUSE
+        "재개","계속","다시 시작","resume","continue" -> Control.RESUME
+        "취소","종료","중지","해제","cancel","stop","dismiss" -> Control.CANCEL
+        else -> null
+    }
+}

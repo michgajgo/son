@@ -1,0 +1,150 @@
+package com.sisland.app.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import com.sisland.app.runtime.IslandController
+import com.sisland.app.settings.Maintenance
+import com.sisland.app.state.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+private fun bluetooth(ctx: Context) = Build.VERSION.SDK_INT<31 || ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED
+
+@Composable
+private fun Top(title: String,back: () -> Unit) {
+    Row(verticalAlignment=Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { Heading(title) }
+        TextButton(onClick=back) { Text("완료") }
+    }
+}
+@Composable
+private fun Group(title: String, content: @Composable ColumnScope.()->Unit) {
+    Column(Modifier.fillMaxWidth().background(Color.White,Panel).padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Text(title,fontWeight=FontWeight.Bold,fontSize=18.sp)
+        content()
+    }
+}
+@Composable
+private fun OptionSwitch(label: String, checked: Boolean, change: (Boolean)->Unit) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Text(label,Modifier.weight(1f),lineHeight=23.sp)
+        Switch(checked,change,Modifier.semanticsLabel(label))
+    }
+}
+@Composable
+private fun Choices(labels: List<String>,selected: Int, set: (Int)->Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        labels.forEachIndexed { i,label -> FilterChip(i==selected,{set(i)},{Text(label)}) }
+    }
+}
+@Composable
+fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,back: ()->Unit) {
+    val o=s.options
+    val context=LocalContext.current
+    var nearby by remember { mutableStateOf(bluetooth(context)) }
+    val permit=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { nearby=it }
+    var confirm by remember { mutableStateOf<Maintenance?>(null) }
+    Top("표시와 개인정보",back)
+    Group("알약 크기") {
+        Choices(Preset.entries.map { it.title },o.preset.ordinal) { controller.options(o.copy(preset=Preset.entries[it])) }
+        Text("두 번째 활동의 버블 위치",fontWeight=FontWeight.SemiBold)
+        Choices(listOf("왼쪽","오른쪽","합치기"),o.side.ordinal) { controller.options(o.copy(side=Side.entries[it])) }
+        Detail("분리할 공간이 좁으면 한 알약에 함께 표시해요.")
+    }
+    Group("제스처") {
+        var sensitivity by remember(o.sensitivity) { mutableFloatStateOf(o.sensitivity.toFloat()) }
+        Text("스와이프 감도  ${sensitivity.roundToInt()}%",color=Blue)
+        Slider(sensitivity,{sensitivity=it},Modifier.semanticsLabel("스와이프 감도"),valueRange=60f..160f,steps=9,
+            onValueChangeFinished={controller.options(o.copy(sensitivity=sensitivity.roundToInt()))})
+        Detail("탭하면 앱을 열고, 길게 누르면 카드를 펼쳐요. 좌우로 활동을 바꾸고 위로 밀거나 바깥을 눌러 닫으세요.")
+    }
+    Group("개인정보와 화면 보호") {
+        OptionSwitch("일반 알림 배너",o.banners) {controller.options(o.copy(banners=it))}
+        OptionSwitch("알림 내용 숨기기",o.hideText) {controller.options(o.copy(hideText=it))}
+        Detail("숨기기를 꺼도 공개 알림의 짧은 제목만 허용해요. 민감 앱과 인증번호는 표시하지 않아요.")
+        OptionSwitch("전체 화면·게임에서 숨기기",o.fullscreen) {controller.options(o.copy(fullscreen=it))}
+        OutlinedButton(onClick=apps) { Text("앱별 숨김 설정") }
+        OptionSwitch("활동이 없을 때 완전히 숨기기",o.transparent) {controller.options(o.copy(transparent=it))}
+        OptionSwitch("번인 방지 미세 이동",o.drift) {controller.options(o.copy(drift=it))}
+        if (!nearby) {
+            OutlinedButton(onClick={permit.launch(Manifest.permission.BLUETOOTH_CONNECT)}) { Text("주변 기기 허용 · 선택") }
+            Detail("지원하는 이어폰의 배터리 신호를 받으려면 허용 후 아일랜드를 껐다 켜세요.")
+        } else Detail("주변 기기 허용됨 · 배터리 신호를 보내는 이어폰만 잔량을 표시해요.")
+    }
+    Group("설정 백업") {
+        Detail(if(s.hasBackup) "이 기기에 저장된 백업 1개가 있어요. 초기화해도 백업은 남아요." else "화면별 보정값과 표시 옵션을 이 기기에 한 벌 보관해요.")
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            TextButton(onClick={confirm=Maintenance.BACKUP}) {Text("백업")}
+            TextButton(onClick={confirm=Maintenance.RESTORE},enabled=s.hasBackup) {Text("복원")}
+            TextButton(onClick={confirm=Maintenance.RESET}) {Text("초기화")}
+        }
+    }
+    confirm?.let { op ->
+        val label=when(op){ Maintenance.BACKUP->"백업"; Maintenance.RESTORE->"복원"; Maintenance.RESET->"초기화" }
+        AlertDialog(onDismissRequest={confirm=null},title={Text("설정 $label")},
+            text={Text(if(op==Maintenance.BACKUP) "현재 설정으로 기기의 백업 한 개를 교체해요." else "모든 화면의 보정값과 표시 옵션을 ${label}해요.")},
+            confirmButton={TextButton(onClick={controller.maintain(op); confirm=null}) {Text(label)}},
+            dismissButton={TextButton(onClick={confirm=null}) {Text("취소")}})
+    }
+}
+
+@Composable
+fun AppRules(o: Options,set: (Options)->Unit,back: ()->Unit) {
+    val pm=LocalContext.current.packageManager
+    val apps by produceState<List<Pair<String,String>>?>(null) {
+        value=withContext(Dispatchers.IO) {
+            runCatching {
+                pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
+                    .distinctBy { it.activityInfo.packageName }.map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+                    .sortedWith(compareByDescending<Pair<String,String>> { Privacy.sensitive(it.first) }.thenBy { it.second })
+            }.getOrDefault(emptyList())
+        }
+    }
+    var search by remember { mutableStateOf("") }
+    var limit by remember(search) { mutableIntStateOf(25) }
+    Top("앱별 숨김",back)
+    Detail("스위치를 켠 앱에서는 알약을 숨겨요. 금융·인증 앱은 이름과 패키지에 따라 기본 선택해요. 누락된 앱은 직접 추가해 주세요.")
+    OutlinedTextField(search,{search=it},label={Text("앱 이름 검색")},singleLine=true,modifier=Modifier.fillMaxWidth())
+    val rows=apps?.filter { it.second.contains(search,true) || it.first.contains(search,true) }
+    if (rows==null) CircularProgressIndicator() else {
+        if(rows.isEmpty()) Detail("일치하는 앱이 없어요.")
+        rows.take(limit).forEach { (pkg,label) -> key(pkg) {
+            OptionSwitch(label,o.blocked(pkg)) { block ->
+                set(if(block) o.copy(blocked=o.blocked+pkg,allowed=o.allowed-pkg) else o.copy(blocked=o.blocked-pkg,allowed=o.allowed+pkg))
+            }
+        } }
+        if(limit<rows.size) TextButton(onClick={limit+=25}) { Text("더 보기") }
+    }
+}
+
+@Composable
+fun Diagnostics(s: IslandState,unrestricted: Boolean,back: ()->Unit) {
+    Top("자가 진단",back)
+    Group("기기 모델") { Text(Build.MODEL) }
+    Group("펀치홀 영역 · px") {
+        val r=s.measurement?.hole
+        Detail(if(r==null) "측정값 없음" else "왼쪽 ${r.left} · 위 ${r.top}\n오른쪽 ${r.right} · 아래 ${r.bottom}\n${r.width} × ${r.height}px")
+    }
+    Group("권한 상태") {
+        listOf("접근성" to s.permissions.accessibility,"알림 접근" to s.permissions.notifications,
+            "배터리 최적화 제외" to unrestricted,"주변 기기" to bluetooth(LocalContext.current)).forEach { (name,yes) ->
+            Detail("$name  ·  ${if(yes) "허용" else "미허용"}")
+        }
+    }
+    Group("서비스 재연결") {Detail(if(s.restarted) "24시간 이내 다시 연결됨" else "최근 재연결 기록 없음")}
+}

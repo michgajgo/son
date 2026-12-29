@@ -1,0 +1,68 @@
+package com.sisland.app
+
+import com.sisland.app.activity.*
+import com.sisland.app.geometry.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class LiveActivityTest {
+    @Test fun timerChronometerUsesMonotonicDeadlineAndStopsTicking() {
+        val c = LiveClock.reading(true,false,1000000,2000,1222000,null,1000000)!!
+        assertEquals("03:42",LiveClock.format(c.seconds(2000)))
+        assertEquals(222L,c.seconds(2999)); assertEquals(1L,c.nextDelay(2999))
+        assertEquals(221L,c.seconds(3000)); assertEquals(0L,c.seconds(224000))
+        assertEquals(0L,c.nextDelay(224001))
+    }
+    @Test fun stopwatchAndCallTimeDoNotResetOnFreshDelivery() {
+        val c = LiveClock.reading(false,false,500000,9000,420000,null,500000)!!
+        assertEquals("01:20",LiveClock.format(c.seconds(9000)))
+        assertEquals("1:01:20", LiveClock.format(c.seconds(3609000)))
+        assertEquals(700L,c.nextDelay(9300))
+        assertNull(LiveClock.reading(false,false,500000,9000,550000,null,500000))
+    }
+    @Test fun clockTextSupportsKoreanAndEnglishDurations() {
+        assertEquals(222,LiveClock.parseSeconds("남은 시간 03:42"))
+        assertEquals(3723,LiveClock.parseSeconds("1시간 2분 3초"))
+        assertEquals(3723,LiveClock.parseSeconds("01:02:03.22"))
+        assertEquals(21,LiveClock.parseSeconds("21초"))
+        assertNull(LiveClock.parseSeconds("12:83")); assertNull(LiveClock.parseSeconds("타이머"))
+    }
+    @Test fun pausedTimerIsStationaryAndTextFallbackAccountsForDeliveryAge() {
+        val paused = LiveClock.reading(true,true,10000,2000,null,30,5000)!!
+        assertEquals(30L,paused.seconds(900000)); assertEquals(0L,paused.nextDelay(2000))
+        val playing = LiveClock.reading(true,false,10000,2000,null,30,5000)!!
+        assertEquals(25L,playing.seconds(2000))
+    }
+    @Test fun onlyExplicitCallCommandsAreAllowed() {
+        assertEquals(Control.ANSWER,CallActions.identify("전화 받기"))
+        assertEquals(Control.DECLINE,CallActions.identify("DECLINE"))
+        assertNull(CallActions.identify("메시지로 거절"))
+        assertFalse(CallActions.allowed(true,Control.END)); assertFalse(CallActions.allowed(false,Control.ANSWER))
+        assertTrue(CallActions.allowed(false,Control.END))
+    }
+    @Test fun richPairAndTripleKeepLiveTimer() {
+        val time = ClockReading(222000,true)
+        val media = LiveItem("music",Kind.MEDIA,0,face = Face.MUSIC,track = Track("example",true,null))
+        val dual = ActivityQueue().put(media).put(LiveItem("timer",Kind.TIMER,1,clock = time))
+        assertEquals(Mode.DualRich,dual.mode)
+        assertEquals("03:42",LiveClock.format(dual.visible.first().clock!!.seconds(0)))
+        assertEquals(media,dual.visible[1]); assertFalse(dual.toString().contains("example"))
+        val triple = dual.put(LiveItem("call",Kind.CALL,2,face = Face.INCOMING))
+        assertEquals(listOf("call","timer","music"),triple.visible.map { it.key })
+        assertEquals(dual,triple.remove("call"))
+    }
+    @Test fun springOvershootRemainsBoundedAndKeepsCameraGap() {
+        for (left in listOf(0,510,1020)) {
+            val m = Measurement(Screen(1080,2340,420,0,0),Box(left,0,left+60,60))
+            val idle = PillBoundsCalculator.calculate(m,Calibration())!!
+            val l = LiveLayout.make(idle,m,3,true)
+            assertTrue(l.gapStart <= left && l.gapEnd >= left+60)
+            for (fraction in listOf(.0f,.3f,.8f,1f,1.05f)) {
+                val b = l.between(idle,fraction).box
+                assertTrue(b.left >= 0 && b.right <= 1080 && b.top >= 0 && b.height in 1..200)
+                assertTrue(b.left <= left && b.right >= left+60)
+            }
+            assertEquals(idle,LiveLayout.make(idle,m,0,false).target)
+        }
+    }
+}
