@@ -33,9 +33,9 @@ class DisplayMeasurement(context: Context) {
         val cutout = full.windowInsets.displayCutout ?: display.cutout
         val boxes = cutout?.boundingRects.orEmpty().map { Box(it.left, it.top, it.right, it.bottom) }
         val reported = CutoutGeometry.detect(screen, boxes, cutout?.safeInsetTop ?: 0)
-        // Some panels include the entire unsafe band above the physical lens in the rect.
-        // Only narrow that band with an actual, enclosed cutout path, never a guessed offset.
-        val lens = if (android.os.Build.VERSION.SDK_INT >= 31 && reported?.top == 0) {
+        // Samsung may report a taller safe band than the physical opening. Use the
+        // tighter path whenever Android supplies it inside the measured cutout.
+        val lens = if (android.os.Build.VERSION.SDK_INT >= 31 && reported != null) {
             cutout?.cutoutPath?.let { path ->
                 val bounds = android.graphics.RectF()
                 path.computeBounds(bounds,true)

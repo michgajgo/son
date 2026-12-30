@@ -17,11 +17,8 @@ data class Options(val preset: Preset = Preset.NORMAL, val side: Side = Side.RIG
     val unlockCheck: Boolean = true, val cleanLockStatus: Boolean = false,
     val noticeMs: Int = 4500, val eventMs: Int = 3000, val clock24: Boolean = false,
     val carrier: Boolean = false, val networkLabel: Boolean = true, val ink: StatusInk = StatusInk.AUTO,
-    val torchShortcut: Boolean = false, val referenceEvents: Boolean = true,
-    val coverStatus: Boolean = true) {
+    val torchShortcut: Boolean = false, val referenceEvents: Boolean = true) {
     fun useStatusStrip(locked: Boolean) = if (locked) showLocked && cleanLockStatus else cleanStatus
-
-    fun useStatusCover(locked: Boolean) = coverStatus && useStatusStrip(locked)
 
     fun visibility(foreground: String, game: Boolean, barsHidden: Boolean, keyboard: Boolean): Reason? = when {
         blocked(foreground) -> Reason.PROTECTED

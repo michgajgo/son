@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.core.content.ContextCompat
 import com.sisland.app.geometry.Frame
+import com.sisland.app.geometry.Box
 import com.sisland.app.geometry.Screen
 import com.sisland.app.geometry.StatusLanes
 import com.sisland.app.state.*
@@ -58,13 +59,9 @@ private class Radio(val update: (String?)->Unit) : TelephonyCallback(),Telephony
 
 @Composable
 internal fun StatusBarOverlay(service: AccessibilityService, screen: Screen, height: Int, nativeInset: Int,
-                              options: Options, locked: Boolean, wide: Boolean, noticeApps: List<String>,
-                              frame: () -> Frame?) {
+                              lens: Box, options: Options, noticeApps: List<String>, frame: () -> Frame?) {
     val systemDark = isSystemInDarkTheme()
-    val lanes = remember(screen, nativeInset, height, options.coverStatus, locked) {
-        if (options.useStatusCover(locked)) StatusLanes.calculate(screen,nativeInset,height) else null
-    }
-    val dark = lanes != null || when (options.ink) {
+    val dark = when (options.ink) {
         StatusInk.AUTO -> systemDark
         StatusInk.WHITE -> true
         StatusInk.BLACK -> false
@@ -151,62 +148,47 @@ internal fun StatusBarOverlay(service: AccessibilityService, screen: Screen, hei
     } }
 
     Canvas(Modifier.fillMaxWidth().height(with(LocalDensity.current) { height.toDp() })) {
-        val body = frame()
-        val bounds = body?.bounds?.takeIf { it.top<size.height && it.bottom>0 }
-        val unit = size.width/393f
-        if (lanes != null) {
-            // The mask stays opaque through a morph. The actual island is drawn above it.
-            for (box in listOf(lanes.time,lanes.system)) {
-                val origin=Offset(box.left.toFloat(),box.top.toFloat())
-                val extent=Size(box.width.toFloat(),box.height.toFloat())
-                val corners=CornerRadius(min(extent.width,extent.height)*.31f)
-                drawRoundRect(statusPlate,origin,extent,corners)
-                drawRoundRect(statusRim,origin,extent,corners,style=Stroke(1f))
-            }
-        }
-        val left = min(bounds?.left?.toFloat() ?: size.width,lanes?.time?.right?.toFloat() ?: unit*137f)
-        val right = min(bounds?.let { size.width-it.right } ?: size.width,lanes?.system?.width?.toFloat() ?: unit*108f)
-        val y = lanes?.time?.centerY ?: (body?.main?.box?.centerY
-            ?.takeIf { it>=10*unit && it<=size.height-10*unit } ?: size.height/2f)
-        // Use the current moving edge so the status contents don't pop ahead of the card.
-        val amount = if (wide || (bounds?.height ?: 0) > screen.points(42f)) {
-            ((min(left,right)/unit-38f)/37f).coerceIn(0f,1f)
-        } else 1f
-        if (amount<=0f || min(left,right)<38*unit) return@Canvas
-        val ink=(if (dark) statusText else statusDarkText).copy(alpha=amount)
-        val u=unit
+        val lanes=StatusLanes.calculate(screen,nativeInset,height,lens,frame()?.bounds) ?: return@Canvas
+        val u=size.width/393f
+        val left=lanes.leadingRoom.toFloat()
+        val right=lanes.trailingRoom.toFloat()
+        val y=lanes.baseline
+        val textColor=if (dark) statusText else statusDarkText
         fun text(label: String,x: Float,px: Float,color: Color) {
             paint.textSize=px; paint.color=color.toArgb()
             drawContext.canvas.nativeCanvas.drawText(label,x,-(paint.ascent()+paint.descent())*.5f,paint)
         }
-        translate(left/2f + (lanes?.time?.left ?: 0)*.25f,y) {
+        val clockAlpha=((left/u-31f)/18f).coerceIn(0f,1f)
+        if (clockAlpha>0f) translate(lanes.leadingStart.toFloat(),y) {
+            val ink=textColor.copy(alpha=clockAlpha)
             val label=if (carrier.isNotBlank() && left>92*u) "$carrier  $time" else time
             paint.textSize=16*u
-            val space = left-12*u
+            val space = left
             val font = 16*u*min(1f,space/paint.measureText(label))
             paint.textSize=font
             val length=paint.measureText(label)
             val slots=((space-length)/(16*u)).toInt().coerceIn(0,2)
             val count=min(slots,badges.size)
-            val start=-(length+16*u*count)/2
-            text(label,start+length/2,font,ink)
+            text(label,length/2,font,ink)
             val edge=(13*u).roundToInt().coerceAtLeast(1)
             for (i in 0 until count) {
-                val x=start+length+(10+16*i)*u
+                val x=length+(10+16*i)*u
                 val icon=badges[i]
                 if (icon!=null) drawImage(icon,dstOffset=IntOffset((x-edge/2).roundToInt(),-edge/2),
-                    dstSize=IntSize(edge,edge),alpha=amount)
+                    dstSize=IntSize(edge,edge),alpha=clockAlpha)
                 else drawCircle(ink,2.8f*u,Offset(x,0f))
             }
         }
+        val amount=((right/u-31f)/33f).coerceIn(0f,1f)
+        if (amount<=0f) return@Canvas
+        val ink=textColor.copy(alpha=amount)
         val data=options.networkLabel && connection!=Connection.OTHER && right>64*u
         val quiet=ringer!=AudioManager.RINGER_MODE_NORMAL && right > (if (data) 79 else 57)*u
         val normalWidth=if (data) 77f else 57f
         val extra=if (quiet) 15f else 0f
         val width=normalWidth+extra
-        val statusScale=min(u,(right-10*u)/width)
-        val centerX=size.width-right/2f-(lanes?.let { screen.width-it.system.right } ?: 0)*.5f
-        translate(centerX-width*statusScale/2+extra*statusScale,y) {
+        val statusScale=min(u,right/width)
+        translate(lanes.trailingEnd-normalWidth*statusScale,y) {
             scale(statusScale,statusScale,Offset.Zero) {
                 if (quiet) {
                     val stroke=Stroke(1.6f,cap=StrokeCap.Round)

@@ -10,6 +10,7 @@
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <queries>
         <package android:name="com.samsung.android.goodlock" />
+        <package android:name="com.samsung.android.qstuner" />
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
     </queries>
     <application android:name=".IslandApp" android:allowBackup="false"

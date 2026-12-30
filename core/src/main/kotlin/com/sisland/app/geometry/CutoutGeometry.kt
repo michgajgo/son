@@ -24,7 +24,7 @@ data class Calibration(
     val x: Int = 0, val y: Int = 0, val width: Int = 100, val height: Int = 100,
     val round: Int = 100, val wings: Int = 100, val margin: Int = 10,
     val cardHeight: Int = 160, val top: Int = 0, val corner: Int = 42,
-    val floatingTopGap: Int = 6, val activeWidth: Int = 100, val activeHeight: Int = 100,
+    val floatingTopGap: Int = 4, val activeWidth: Int = 100, val activeHeight: Int = 100,
     val activeY: Int = 0,
     // Absolute display pixels. -1 keeps the previous automatic, lens-safe placement.
     val idleTopPx: Int = -1, val activeTopPx: Int = -1, val expandedTopPx: Int = -1
@@ -95,9 +95,11 @@ object PillBoundsCalculator {
     // Use the display width for visual proportions and the measured lens for safety.
     const val IDLE_WIDTH_PT = 96f
     const val HEIGHT_PT = 34f
-    const val CAP_RADIUS_FACTOR = .44f
-    fun preferredTop(s: Screen, lens: Box, height: Int, offset: Int): Int =
-        max(s.points(10f),(lens.centerY-height/2f).roundToInt()) + offset
+    fun compactRadius(height: Int, percent: Int): Float = height * .5f * percent.coerceIn(0,100) / 100f
+
+    // The measured lens is the anchor. fit() applies the user's minimum gap and display limits.
+    fun preferredTop(lens: Box, height: Int, offset: Int): Int =
+        (lens.centerY-height/2f).roundToInt() + offset
 
     fun calculate(m: Measurement, calibration: Calibration, scale: Float = 1f): Pill? {
         val h = m.hole ?: return null
@@ -110,6 +112,6 @@ object PillBoundsCalculator {
             .coerceAtMost(max(h.width,available.roundToInt()))
         val height = max(h.height,(s.points(HEIGHT_PT) * scale * c.height/100f).roundToInt())
         return fit(s,h,s.px(c.floatingTopGap),w,height,cx,
-            preferredTop(s,h,height,c.y),height*CAP_RADIUS_FACTOR*c.round/100f,c.idleTopPx)
+            preferredTop(h,height,c.y),compactRadius(height,c.round),c.idleTopPx)
     }
 }

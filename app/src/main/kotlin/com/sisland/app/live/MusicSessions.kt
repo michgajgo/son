@@ -49,7 +49,8 @@ class MusicSessions(private val context: Context, private val component: Compone
         }
     }
     private inner class Player(val controller: MediaController) : MediaController.Callback() {
-        var state = PlaybackState.STATE_NONE
+        private val presence = MediaPresence()
+        private var state = PlaybackState.STATE_NONE
         var actions = 0L
         var position = 0L
         var updated = 0L
@@ -60,10 +61,17 @@ class MusicSessions(private val context: Context, private val component: Compone
             updated = s?.lastPositionUpdateTime ?: 0L
             speed = s?.playbackSpeed ?: 1f
         }
-        init { controller.playbackState?.let { state = it.state; actions = it.actions; rememberState(it) } }
+        init {
+            controller.playbackState?.let {
+                state=it.state
+                presence.update(state.mediaPlayback())
+                actions=it.actions
+                rememberState(it)
+            }
+        }
         var title = "음악"
-        val playing get() = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
-        val available get() = playing || state == PlaybackState.STATE_PAUSED
+        val playing get() = presence.playing
+        val retainedPause get() = presence.retainedPause
         override fun onPlaybackStateChanged(state: PlaybackState?) = guarded {
             if (sessions[controller.sessionToken] !== this) return@guarded
             val code = state?.state ?: PlaybackState.STATE_NONE
@@ -75,6 +83,7 @@ class MusicSessions(private val context: Context, private val component: Compone
             if (this === selected) last = null
             val wasPlaying = playing
             this.state = code
+            presence.update(code.mediaPlayback())
             actions = flags
             choose(if (playing && !wasPlaying) this else null)
         }
@@ -101,8 +110,17 @@ class MusicSessions(private val context: Context, private val component: Compone
         choose(list.firstNotNullOfOrNull { sessions[it.sessionToken]?.takeIf { p -> p.playing } })
     }
     private fun choose(preferred: Player? = null) {
-        select(preferred ?: selected?.takeIf { it.playing && it in sessions.values }
-            ?: sessions.values.firstOrNull { it.playing } ?: sessions.values.firstOrNull { it.available })
+        val current = selected?.takeIf { sessions[it.controller.sessionToken] === it }
+        // Retain a deliberate pause only while this is still the selected session.
+        select(preferred ?: current?.takeIf { it.playing }
+            ?: sessions.values.firstOrNull { it.playing } ?: current?.takeIf { it.retainedPause })
+    }
+
+    private fun Int.mediaPlayback() = when (this) {
+        PlaybackState.STATE_PLAYING -> MediaPlayback.PLAYING
+        PlaybackState.STATE_PAUSED -> MediaPlayback.PAUSED
+        PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING -> MediaPlayback.LOADING
+        else -> MediaPlayback.INACTIVE
     }
     private fun select(p: Player?) {
         if (p === selected) { if (p != null) emit(p); return }

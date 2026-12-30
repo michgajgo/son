@@ -45,12 +45,13 @@ val Mini.widthPoints: Float get() = when (this) {
 val Mini.lockSafe: Boolean get() = this in setOf(Mini.CHARGE,Mini.LOW,Mini.SILENT,
     Mini.VIBRATE,Mini.SOUND,Mini.HEADSET,Mini.TORCH_ON,Mini.TORCH_OFF,Mini.FOCUS_ON,Mini.FOCUS_OFF)
 
-enum class CardStyle { FULL, TIMER, CALL, RECORDER }
+enum class CardStyle { FULL, TIMER, CALL, RECORDER, TORCH }
 
 fun LiveItem.cardStyle() = when (face) {
     Face.TIMER,Face.STOPWATCH,Face.ALARM -> CardStyle.TIMER
     Face.INCOMING,Face.CALL -> CardStyle.CALL
     Face.SCREEN,Face.RECORD -> CardStyle.RECORDER
+    Face.TORCH -> CardStyle.TORCH
     else -> CardStyle.FULL
 }
 

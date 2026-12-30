@@ -46,7 +46,7 @@ class ReferenceMotionTest {
     @Test fun scalesCompactAndWingsOnOnePointGrid() {
         assertEquals(288,base.box.width)
         assertEquals(102,base.box.height)
-        assertEquals(44.88f,base.radius,.001f)
+        assertEquals(51f,base.radius,.001f)
         val single = shape(1).layout
         assertEquals(492,single.target.box.width)
         assertEquals(135,single.gapStart-single.target.box.left)

@@ -85,32 +85,9 @@ internal fun ExpandedCard(item: LiveItem,header: Int,actions: Interactions) {
         if (actions.perform(item.key,command,value)) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
     }
     MaterialTheme(colorScheme = darkColorScheme(primary = lilac)) {
-        if (item.torch!=null) {
-            val lamp=requireNotNull(item.torch)
-            val inset=with(LocalDensity.current) { header.toDp() }
-            Column(Modifier.fillMaxSize().padding(start=23.dp,end=23.dp,top=inset,bottom=12.dp),
-                verticalArrangement=Arrangement.SpaceEvenly) {
-                Stagger(20) {
-                    TorchIcon(true,38.dp, lamp.strength.toFloat()/lamp.maximum.coerceAtLeast(1))
-                    Text("손전등",Modifier.weight(1f),fontSize=18.sp,fontWeight=FontWeight.Bold,color=Color.White)
-                    Canvas(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF272729))
-                        .semantics { contentDescription="손전등 끄기" }
-                        .clickable(role=Role.Button) { perform(Control.CANCEL) }.padding(9.dp)) {
-                        val line=2.2.dp.toPx()
-                        drawArc(Color.White,-52f,284f,false,Offset(line,line),Size(size.width-2*line,size.height-2*line),
-                            style=Stroke(line,cap=StrokeCap.Round))
-                        drawLine(Color.White,Offset(center.x,0f),Offset(center.x,center.y),line,StrokeCap.Round)
-                    }
-                    ActionIcon(null,36.dp) { actions.expand(null) }
-                }
-                if (lamp.maximum>1) Stagger(50) {
-                    var level by remember(lamp.strength) { mutableFloatStateOf(lamp.strength.toFloat()) }
-                    Text("밝기 ${level.roundToInt()}",color=Color.White,fontSize=14.sp)
-                    Slider(level,{ level=it },Modifier.weight(1f).semantics { contentDescription="손전등 밝기" },
-                        valueRange=1f..lamp.maximum.toFloat(),steps=(lamp.maximum-2).coerceIn(0,30),
-                        onValueChangeFinished={ perform(Control.SEEK,level.roundToInt().toLong()) })
-                }
-            }
+        val lamp=item.torch
+        if (lamp!=null) {
+            TorchCard(lamp,header,actions)
             return@MaterialTheme
         }
         if (item.cardStyle()!=CardStyle.FULL) {
@@ -237,13 +214,13 @@ private fun ShortCard(item: LiveItem, actions: Interactions, perform: (Control) 
                     else ActionIcon(null,40.dp,click=close)
                 }
             }
-            CardStyle.FULL -> Unit
+            CardStyle.FULL, CardStyle.TORCH -> Unit
         }
     }
 }
 
 @Composable
-private fun ActionIcon(command: Control?, diameter: Dp, fill: Color? = null, click: () -> Unit) {
+internal fun ActionIcon(command: Control?, diameter: Dp, fill: Color? = null, click: () -> Unit) {
     val bg = fill ?: when(command) {
         Control.ANSWER -> Color(0xFF159E62)
         Control.END,Control.DECLINE -> Color(0xFFE74250)

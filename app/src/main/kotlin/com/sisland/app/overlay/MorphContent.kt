@@ -36,24 +36,8 @@ import kotlin.math.*
 internal fun android.graphics.Path.outline(frame: Frame, window: Bounds) {
     rewind()
     val b = frame.main.box
-    val l = (b.left-window.left).toFloat()
-    val t = (b.top-window.top).toFloat()
-    val r = l+b.width
-    val d = t+b.height
-    val a = frame.main.radius
-    // Circular caps on a compact pill, softer continuous corners as it opens.
-    val squareness = (1f - 2f*a / min(b.width,b.height).coerceAtLeast(1)).coerceIn(0f,1f)
-    val k = a*(.55228475f + .18f*(squareness*2).coerceAtMost(1f))
-    moveTo(l+a,t)
-    lineTo(r-a,t)
-    cubicTo(r-a+k,t,r,t+a-k,r,t+a)
-    lineTo(r,d-a)
-    cubicTo(r,d-a+k,r-a+k,d,r-a,d)
-    lineTo(l+a,d)
-    cubicTo(l+a-k,d,l,d-a+k,l,d-a)
-    lineTo(l,t+a)
-    cubicTo(l,t+a-k,l+a-k,t,l+a,t)
-    close()
+    addIslandContour((b.left-window.left).toFloat(),(b.top-window.top).toFloat(),
+        (b.right-window.left).toFloat(),(b.bottom-window.top).toFloat(),frame.main.radius)
     fun circle(box: Bounds?) {
         if (box != null) addCircle(box.centerX-window.left,box.centerY-window.top,
             min(box.width,box.height)/2f,android.graphics.Path.Direction.CW)
@@ -64,12 +48,7 @@ internal fun android.graphics.Path.outline(frame: Frame, window: Bounds) {
 
 internal fun DrawScope.drawIsland(frame: Frame,window: Bounds,cache: android.graphics.Path) {
     cache.outline(frame,window)
-    val shape = cache.asComposePath()
-    drawPath(shape,islandSurface)
-    val top = (frame.main.box.top-window.top).toFloat()
-    drawPath(shape,Brush.verticalGradient(
-        0f to islandEdge.copy(.74f), .42f to islandEdge.copy(.19f), 1f to islandEdge.copy(.43f),
-        startY=top,endY=top+frame.main.box.height),style=Stroke(1f))
+    paintIsland(cache,(frame.main.box.top-window.top).toFloat(),frame.main.box.height.toFloat())
     fun bridge(bubble: Bounds?) {
         if (bubble == null) return
         val m = frame.main.box

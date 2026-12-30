@@ -61,6 +61,13 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
                 val tile = PillBoundsCalculator.fit(s,h,raw.minTop,size,size,h.centerX,s.points(4f),s.points(35f).toFloat(),c.activeTopPx)
                 return Morph(raw.copy(target=tile),Frame(tile),header(tile))
             }
+            if (expanded && style==CardStyle.TORCH) {
+                val width=s.points(196f)
+                val height=s.points(228f)
+                val body=PillBoundsCalculator.fit(s,h,0,width,height,h.centerX,top,
+                    s.points(33f).toFloat(),c.expandedTopPx)
+                return Morph(raw.copy(target=body,minTop=0),Frame(body),header(body))
+            }
             if ((expanded && style!=CardStyle.FULL) || event==Mini.SAVED) {
                 val left = s.points(10f).coerceIn(0,(s.width-1)/2)
                 val y = s.points(4f).coerceIn(raw.minTop,h.top)

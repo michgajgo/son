@@ -117,7 +117,8 @@ class OverlayHost(private val service: IslandAccessibilityService) {
         val bar = if (strip) maxOf(measurement.statusHeight,measurement.statusInset) else 0
         val next = Scene(morph,items,expanded,pulse,state.options.sensitivity,state.options.secureCapture,
             passive || (pulse!=null && state.pulseClosing),state.options.spectrum && !passive,bar,measurement.statusInset,state.options,
-            state.keyguard,state.preview!=null,noticeCard,pulse!=null && state.pulseClosing,measurement.viewport(state.calibration),inApp,
+            state.keyguard,state.preview!=null,noticeCard,pulse!=null && state.pulseClosing,
+            measurement.viewport(state.calibration).union(morph.target.bounds),inApp,
             state.torch,
             if (expanded!=null && !passive) queue.pages(false,inApp).map { it.key } else emptyList(),
             if (strip && !passive) noticeApps else emptyList(),
@@ -236,7 +237,7 @@ class OverlayHost(private val service: IslandAccessibilityService) {
             Container(Modifier.fillMaxSize()) {
                 if (current.barHeight > 0) {
                     StatusBarOverlay(service,current.morph.layout.screen,current.barHeight,current.statusInset,
-                        current.options,current.locked,current.wide,current.noticeApps) {
+                        current.morph.layout.lens,current.options,current.noticeApps) {
                         if (current.showPill) drawn ?: first else null
                     }
                 }

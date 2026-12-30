@@ -12,11 +12,11 @@ class GalaxyMotionTest {
         val idle=PillBoundsCalculator.calculate(m,Calibration())!!
         val notice=Morph.make(idle,m,0,false,true,Options(),event=Mini.NOTICE)
         val active=LiveLayout.make(idle,m,1,true)
-        assertEquals(Box(357,24,588,106),idle.box)
-        assertEquals(Box(265,24,679,106),notice.target.main.box)
-        assertEquals(36.08f,notice.target.main.radius,.001f)
-        assertEquals(24,active.target.box.top)
-        assertEquals(106,active.target.box.bottom)
+        assertEquals(Box(357,20,588,102),idle.box)
+        assertEquals(Box(265,20,679,102),notice.target.main.box)
+        assertEquals(41f,notice.target.main.radius,.001f)
+        assertEquals(20,active.target.box.top)
+        assertEquals(102,active.target.box.bottom)
         assertEquals(344.5f,(notice.layout.gapStart+notice.target.main.box.left)/2f,1f)
     }
 
@@ -83,21 +83,24 @@ class GalaxyMotionTest {
         assertTrue(shelf.recent(o,4).isEmpty())
     }
 
-    @Test fun statusCoverPreservesTheMiddleAndCanBeDisabledForARealTransparentBackground() {
-        val s=Screen(1080,2340,420,0,0)
-        val lanes=StatusLanes.calculate(s,112,130)!!
-        assertTrue(lanes.time.inside(s) && lanes.system.inside(s))
-        assertTrue(lanes.time.right<s.width/2 && lanes.system.left>s.width/2)
-        assertTrue(lanes.time.top in 0..20 && lanes.time.bottom<=112)
-        assertTrue(lanes.system.right<s.width && lanes.system.bottom<=112)
-        assertNull(StatusLanes.calculate(s,0,130))
-        assertNull(StatusLanes.calculate(s.copy(width=2340,height=1080),112,130))
+    @Test fun transparentStatusStaysAlignedToLensAndYieldsOnlyWhereCovered() {
+        val screen=Screen(1080,2340,420,0,0)
+        val lens=Box(512,36,568,88)
+        val closed=StatusLanes.calculate(screen,112,130,lens,Box(410,16,670,109))!!
+        assertEquals(lens.centerY,closed.baseline,0f)
+        assertTrue(closed.leadingRoom>150 && closed.trailingRoom>150)
+        val leftCard=StatusLanes.calculate(screen,112,130,lens,Box(12,11,680,210))!!
+        assertEquals(closed.baseline,leftCard.baseline,0f)
+        assertEquals(0,leftCard.leadingRoom)
+        assertEquals(closed.trailingRoom,leftCard.trailingRoom)
+        val lowered=StatusLanes.calculate(screen,112,130,lens,Box(0,190,1080,340))!!
+        assertEquals(StatusLanes.calculate(screen,112,130,lens,null),lowered)
+        assertNull(StatusLanes.calculate(screen,0,0,lens,null))
+        assertNull(StatusLanes.calculate(screen.copy(width=2340,height=1080),112,130,null,null))
         val options=Options(cleanStatus=true)
-        assertFalse(Options().useStatusCover(false))
-        assertTrue(options.useStatusCover(false))
-        assertFalse(options.useStatusCover(true))
-        assertFalse(options.copy(coverStatus=false).useStatusCover(false))
-        assertTrue(options.copy(cleanLockStatus=true).useStatusCover(true))
+        assertTrue(options.useStatusStrip(false))
+        assertFalse(options.useStatusStrip(true))
+        assertTrue(options.copy(cleanLockStatus=true).useStatusStrip(true))
     }
 
     @Test fun unlockProgressStartsWithTheFaceThenFormsOneRingBeforeDrawingCheck() {

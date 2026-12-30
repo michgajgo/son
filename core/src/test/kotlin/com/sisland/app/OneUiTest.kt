@@ -22,7 +22,7 @@ class OneUiTest {
     }
 
     @Test fun oldAndNewProfilesClampAndRoundTrip() {
-        assertEquals(Calibration(5,-5,88,120,70,activeWidth=88,activeHeight=120,activeY=-5),Calibration.decode("5,-5,88,120,70"))
+        assertEquals(Calibration(5,-5,88,120,70,floatingTopGap=6,activeWidth=88,activeHeight=120,activeY=-5),Calibration.decode("5,-5,88,120,70"))
         assertNull(Calibration.decode("0,,2,3,4"))
         val c = Calibration(-100,500,-1,987,110,900,45,399,-7,-1).safe()
         assertEquals(Calibration(-80,80,40,260,100,200,40,280,0,20),c)

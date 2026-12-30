@@ -82,24 +82,23 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
     Group("상태바와 잠금화면") {
         OptionSwitch("S 아일랜드 상태바",o.cleanStatus) { controller.options(o.copy(cleanStatus=it)) }
         if (o.cleanStatus || (o.showLocked && o.cleanLockStatus)) {
-            OptionSwitch("기존 아이콘 가림",o.coverStatus) { controller.options(o.copy(coverStatus=it)) }
-            Detail("시계 옆에 최근 알림 앱을 두 개까지 표시해요. 가림을 켜면 양쪽에 각각 짧은 배경을 그려 삼성 아이콘을 덮어요. 양옆을 터치하거나 알림창을 내릴 수 있어요.")
-            if (!o.coverStatus) Detail("투명 배경에서 원래 아이콘을 숨기려면 Good Lock의 QuickStar에서 시계와 표시 아이콘을 조절하세요.")
-            OutlinedButton(onClick={
-                context.openFirst(
-                    context.packageManager.getLaunchIntentForPackage("com.samsung.android.goodlock"),
-                    Intent(Intent.ACTION_VIEW,Uri.parse("samsungapps://ProductDetail/com.samsung.android.goodlock")))
-            }) { Text("Good Lock 열기") }
+            Detail("시간과 최근 알림은 카메라 왼쪽에, 연결과 배터리는 오른쪽에 표시해요. 상태바 배경은 투명해요.")
             OptionSwitch("24시간제",o.clock24) { controller.options(o.copy(clock24=it)) }
             OptionSwitch("통신사 이름 표시",o.carrier) { controller.options(o.copy(carrier=it)) }
             OptionSwitch("Wi-Fi·모바일 데이터 표시",o.networkLabel) { controller.options(o.copy(networkLabel=it)) }
-            if (!o.coverStatus) {
-                Text("시간과 아이콘 색상",fontWeight=FontWeight.SemiBold)
-                Choices(listOf("시스템 테마","흰색","검정"),o.ink.ordinal) {
-                    controller.options(o.copy(ink=StatusInk.entries[it]))
-                }
+            Text("시간과 아이콘 색상",fontWeight=FontWeight.SemiBold)
+            Choices(listOf("시스템 테마","흰색","검정"),o.ink.ordinal) {
+                controller.options(o.copy(ink=StatusInk.entries[it]))
             }
         }
+        Text("기존 삼성 아이콘 숨기기",fontWeight=FontWeight.SemiBold)
+        Detail("Good Lock의 QuickStar를 켜고 ‘표시 아이콘’과 ‘시계’에서 숨길 항목을 선택하세요. One UI 버전에 따라 항목이 달라요.")
+        OutlinedButton(onClick={
+            context.openFirst(
+                context.packageManager.getLaunchIntentForPackage("com.samsung.android.qstuner"),
+                context.packageManager.getLaunchIntentForPackage("com.samsung.android.goodlock"),
+                Intent(Intent.ACTION_VIEW,Uri.parse("samsungapps://ProductDetail/com.samsung.android.goodlock")))
+        }) { Text("QuickStar 또는 Good Lock 열기") }
         OptionSwitch("잠금화면에 표시",o.showLocked) { controller.options(o.copy(showLocked=it)) }
         Detail("잠금 중에는 활동과 충전 상태만 보여요. 제목·앨범아트·버튼은 숨겨요.")
         if (o.showLocked) {

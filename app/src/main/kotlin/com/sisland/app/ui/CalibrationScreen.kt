@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sisland.app.geometry.*
 import com.sisland.app.runtime.IslandController
+import com.sisland.app.overlay.addIslandContour
+import com.sisland.app.overlay.paintIsland
+import androidx.compose.ui.graphics.asComposePath
 import com.sisland.app.state.IslandState
 import com.sisland.app.state.Preview
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -43,6 +46,7 @@ fun PillPreview(s: IslandState, guides: Boolean, mode: Preview = Preview.IDLE) {
         pill == null -> "카메라 영역을 찾지 못했어요"
         else -> "${pill.box.width} × ${pill.box.height}px  ·  화면 위에서 ${pill.box.top}px"
     }
+    val outline=remember { android.graphics.Path() }
     Box(Modifier.fillMaxWidth().height(if (guides) 164.dp else 194.dp).clip(Panel)
         .background(Brush.verticalGradient(listOf(Color(0xFFBCD9FF), Color(0xFFECF5FF))))) {
         Canvas(Modifier.fillMaxSize().padding(bottom = 24.dp)) {
@@ -62,7 +66,9 @@ fun PillPreview(s: IslandState, guides: Boolean, mode: Preview = Preview.IDLE) {
                 val shift = Offset(dx * scale, dy * scale)
                 val extent = Size(b.width * scale, b.height * scale)
                 val start = center + shift - Offset(extent.width/2, extent.height/2)
-                drawRoundRect(Color.Black, start, extent, CornerRadius(pill.radius * scale))
+                outline.rewind()
+                outline.addIslandContour(start.x,start.y,start.x+extent.width,start.y+extent.height,pill.radius*scale)
+                paintIsland(outline,start.y,extent.height)
                 val lens = min(hole.width, hole.height) * scale / 2f
                 drawCircle(Color(0xFF111C30), lens, center)
                 drawCircle(Color(0xFF050910), lens * .72f, center)
@@ -71,7 +77,7 @@ fun PillPreview(s: IslandState, guides: Boolean, mode: Preview = Preview.IDLE) {
                     val guide = Color(0xFF448CFF)
                     drawLine(guide, Offset(center.x, 0f), Offset(center.x, size.height), 1.dp.toPx())
                     drawLine(guide, Offset(0f, center.y), Offset(size.width, center.y), 1.dp.toPx())
-                    drawRoundRect(guide, start, extent, CornerRadius(pill.radius * scale), style = Stroke(1.dp.toPx()))
+                    drawPath(outline.asComposePath(),guide,style=Stroke(1.dp.toPx()))
                 }
             }
         }
@@ -93,13 +99,9 @@ fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () ->
     }
     val real = s.accessibilityReady && s.permissions.accessibility
     if (!real) PillPreview(s, true,mode)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Preview.entries.forEach { entry ->
-            FilterChip(mode == entry, {
-                mode = entry
-                controller.previewMode(entry)
-            }, { Text(when (entry) { Preview.IDLE -> "기본"; Preview.ACTIVE -> "활동"; Preview.EXPANDED -> "확장" }) })
-        }
+    PreviewModeSelector(mode) {
+        mode=it
+        controller.previewMode(it)
     }
     val m = s.measurement
     val hole = m?.hole
@@ -108,7 +110,7 @@ fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () ->
         Button(onClick = retry) { Text("다시 측정") }
         return
     }
-    Detail(if (real) "위 버튼을 눌러 실제 위치에서 움직임을 확인하세요. 완료하면 원래 활동으로 돌아가요."
+    Detail(if (real) "탭하거나 길게 누른 채 옆으로 밀어 모양을 바꿔 보세요. 손을 떼면 실제 알약에 적용돼요."
         else "접근성 서비스를 켜면 실제 위치에서 세 가지 모양을 볼 수 있어요.")
     Button(onClick = {
         controller.adjust(Calibration())
@@ -136,6 +138,8 @@ fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () ->
         }
         val shape = s.previewPill(mode) ?: return@Column
         val y = shape.box.top
+        val lensDelta = (shape.box.centerY-hole.centerY).roundToInt()
+        Detail("실제 표시 ${shape.box.width} × ${shape.box.height}px · 모서리 ${shape.radius.roundToInt()}px · 카메라 중심 대비 Y ${lensDelta}px")
         val bottom = (m.screen.height-shape.box.height).coerceAtLeast(0)
         val fineLimit = m.screen.px(100).coerceAtMost(bottom)
         var whole by rememberSaveable(mode,m.screen.profile) { mutableStateOf(y>fineLimit) }
@@ -198,6 +202,7 @@ fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () ->
             }
             control("가로 위치 X", c.x, -80..80, "px") { c.copy(x = it) }
             control("모서리 둥글기", c.round, 0..100, "%") { c.copy(round = it) }
+            Detail("0%는 직각, 100%는 반원형이에요. 카메라 영역이 모서리 밖으로 나가지 않도록 좁은 크기에서는 반경을 제한해요.")
             if (mode == Preview.ACTIVE) control("활동 좌우 여백", c.wings, 40..200, "%") { c.copy(wings = it) }
         }
     }
