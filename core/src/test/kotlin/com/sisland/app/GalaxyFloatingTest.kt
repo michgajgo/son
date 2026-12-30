@@ -19,7 +19,7 @@ class GalaxyFloatingTest {
             assertEquals(expected,base.box.top)
             if (top>0 && gap>0) assertTrue(base.box.top>0)
             val card = Morph.make(base,measured,1,true,false,Options(),c)
-            assertEquals(0,card.target.main.box.top)
+            assertEquals(expected,card.target.main.box.top)
             val activity = Morph.make(base,measured,1,false,false,Options(),c)
             for (x in listOf(0f,.4f,.9f,1.07f,1f)) for (y in listOf(0f,.25f,.84f,1.06f,1f)) {
                 val frame = activity.at(card.target,x,y)

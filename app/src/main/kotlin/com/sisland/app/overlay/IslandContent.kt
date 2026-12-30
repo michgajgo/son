@@ -26,20 +26,39 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.*
 
+internal val LocalIslandRadius = compositionLocalOf { 18.5.dp }
+internal val secondaryInk = Color.White.copy(alpha = .62f)
+
+@Composable
+internal fun concentric(padding: Dp) = RoundedCornerShape(maxOf(8.dp, LocalIslandRadius.current - padding))
+
 internal val islandSurface = Color.Black
-internal val statusPlate = Color(0xFF142332)
-internal val statusText = Color(0xFFF1F8FC)
+internal val statusPlate = Color.White.copy(alpha = .14f)
+internal val statusText = Color.White
 internal val statusDarkText = Color(0xFF172938)
-internal val amber = Color(0xFFF2C16A)
-internal val mint = Color(0xFF62D7C8)
-internal val lilac = Color(0xFFAAC5FF)
-internal val coral = Color(0xFFFF7987)
+internal val amber = Color(0xFFFF9F0A)
+internal val mint = Color(0xFF30D158)
+internal val lilac = Color(0xFF0A84FF)
+internal val coral = Color(0xFFFF453A)
 
 @Composable
 internal fun Wings(layout: LiveLayout, left: @Composable () -> Unit, right: @Composable () -> Unit) {
     Layout(modifier=Modifier.fillMaxSize(),content={
-        Box(Modifier.clipToBounds(),contentAlignment=Alignment.Center) { left() }
-        Box(Modifier.clipToBounds(),contentAlignment=Alignment.Center) { right() }
+        // Measure the whole icon/number pair before scaling narrow wings to fit.
+        @Composable fun wing(content: @Composable () -> Unit) {
+            Layout(content={ Box(contentAlignment=Alignment.Center) { content() } }) { nodes, constraints ->
+                val child=nodes.single().measure(Constraints(maxWidth=layout.screen.width,maxHeight=constraints.maxHeight))
+                val scale=minOf(1f,constraints.maxWidth.toFloat()/child.width.coerceAtLeast(1))
+                layout(constraints.maxWidth,constraints.maxHeight) {
+                    child.placeWithLayer((constraints.maxWidth-child.width)/2,(constraints.maxHeight-child.height)/2) {
+                        scaleX=scale
+                        scaleY=scale
+                    }
+                }
+            }
+        }
+        wing(left)
+        wing(right)
     }) { children, bounds ->
         val w = bounds.maxWidth
         val h = bounds.maxHeight
@@ -63,8 +82,9 @@ internal fun IslandContent(items: List<LiveItem>, layout: LiveLayout, spectrum: 
             else when (item.kind) {
                 Kind.MEDIA -> CoverArt(item)
                 Kind.CALL -> {
-                    Phone(12)
-                    item.compactValue(now)?.let { Number(it,mint,11) }
+                    val room = (layout.gapStart - layout.target.box.left) * 393f / layout.screen.width
+                    Phone(if (room < 50) 10 else 12)
+                    item.compactValue(now)?.let { Number(it,mint, if (room < 50) 8 else 10) }
                 }
                 Kind.TIMER -> Ring(item,now)
                 else -> when (item.face) {
@@ -84,7 +104,7 @@ internal fun IslandContent(items: List<LiveItem>, layout: LiveLayout, spectrum: 
             } else when {
                 item.kind == Kind.CALL -> RecordingTrace(Modifier.size(28.dp,12.dp),mint)
                 item.face == Face.TORCH -> Unit
-                item.kind == Kind.MEDIA -> Wave(item.track?.playing == true,spectrum)
+                item.kind == Kind.MEDIA -> MusicWave(item, spectrum)
                 item.compactValue(now) != null -> Number(item.compactValue(now)!!,if (starting) Color.White else tint(item),14)
                 item.kind == Kind.PROGRESS -> BreathingDot(tint(item))
             }
@@ -100,7 +120,7 @@ internal fun Badge(item: LiveItem,spectrum: Boolean) {
         Kind.MEDIA -> Box(contentAlignment=Alignment.BottomCenter) {
             CoverArt(item)
             Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(.68f))) {
-                Wave(item.track?.playing == true,spectrum,small=true)
+                MusicWave(item, spectrum, small = true)
             }
         }
         Kind.TIMER -> Ring(item,now,21)
@@ -119,7 +139,7 @@ private fun tint(item: LiveItem) = when(item.face) {
     Face.INCOMING, Face.CALL -> mint
     Face.TIMER, Face.STOPWATCH, Face.ALARM -> amber
     Face.SCREEN, Face.RECORD -> coral
-    Face.HOTSPOT -> Color(0xFF49A9FF)
+    Face.HOTSPOT -> Color(0xFF0A84FF)
     else -> lilac
 }
 
@@ -165,8 +185,21 @@ internal fun Readout(item: LiveItem, size: Int) {
 @Composable
 internal fun CoverArt(item: LiveItem, diameter: Int = 25) {
     val cover = (item.track?.art as? Cover)?.image
-    val modifier = Modifier.size(diameter.dp).clip(RoundedCornerShape((diameter*.22f).dp))
-    if (cover == null || cover.isRecycled) {
+    val modifier = Modifier.size(diameter.dp).clip(concentric(if (diameter <= 25) 10.dp else 19.dp))
+    if (item.key == previewMusic.key) {
+        Canvas(modifier.background(Brush.linearGradient(listOf(Color(0xFFF59C8A),Color(0xFF895CEF),Color(0xFF122453))))) {
+            drawCircle(Color(0xFFFFF4CB), size.minDimension*.18f, Offset(size.width*.64f, size.height*.35f))
+            drawPath(Path().apply {
+                moveTo(0f,size.height*.8f)
+                lineTo(size.width*.35f,size.height*.45f)
+                lineTo(size.width*.63f,size.height*.7f)
+                lineTo(size.width,size.height*.49f)
+                lineTo(size.width,size.height)
+                lineTo(0f,size.height)
+                close()
+            },Color(0xFF25245A))
+        }
+    } else if (cover == null || cover.isRecycled) {
         Canvas(modifier.background(Color(0xFF242329))) {
             drawCircle(Color(0xFF46424F),size.minDimension*.37f)
             drawCircle(lilac,size.minDimension*.13f)

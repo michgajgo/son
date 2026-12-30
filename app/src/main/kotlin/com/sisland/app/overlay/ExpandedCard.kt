@@ -3,7 +3,14 @@ package com.sisland.app.overlay
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import android.content.ComponentName
+import android.media.MediaMetadata
+import android.media.session.MediaSessionManager
+import com.sisland.app.service.IslandNotificationListener
+import androidx.compose.ui.text.TextStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -27,7 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
 import com.sisland.app.state.cardStyle
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
+
 
 private val labels = mapOf(Control.PLAY to "재생",Control.PAUSE to "일시정지",Control.PREVIOUS to "이전",
     Control.NEXT to "다음",Control.ANSWER to "받기",Control.DECLINE to "거절",Control.END to "종료",
@@ -51,8 +58,8 @@ internal fun NoticeIcon(notice: Notice, diameter: Dp) {
     val image = remember(notice.pkg) { runCatching {
         pm.getApplicationIcon(notice.pkg).toBitmap(108,108).asImageBitmap()
     }.getOrNull() }
-    if (image != null) Image(image,notice.app,Modifier.size(diameter))
-    else Box(Modifier.size(diameter).background(lilac,CircleShape),contentAlignment=Alignment.Center) {
+    if (image != null) Image(image,notice.app,Modifier.size(diameter).clip(concentric(if (diameter > 30.dp) 19.dp else 10.dp)))
+    else Box(Modifier.size(diameter).background(lilac,concentric(19.dp)),contentAlignment=Alignment.Center) {
         Text(notice.app.take(1),color=Color.Black,fontWeight=FontWeight.Bold,fontSize=13.sp)
     }
 }
@@ -60,23 +67,106 @@ internal fun NoticeIcon(notice: Notice, diameter: Dp) {
 @Composable
 internal fun NoticeCard(notice: Notice, header: Int, open: () -> Unit, close: () -> Unit) {
     val inset = with(LocalDensity.current) { header.toDp() }
-    Row(Modifier.fillMaxSize().padding(top=inset,start=20.dp,end=12.dp,bottom=10.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-        NoticeIcon(notice,40.dp)
-        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-            Text(notice.app,color=Color.LightGray,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-            Text(notice.title.ifBlank { "새 알림" },color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Bold,
-                maxLines=1,overflow=TextOverflow.Ellipsis)
-            if (notice.body.isNotBlank()) Text(notice.body,color=Color.White,fontSize=14.sp,lineHeight=19.sp,
-                maxLines=2,overflow=TextOverflow.Ellipsis)
+    BoxWithConstraints(Modifier.fillMaxSize().padding(top=maxOf(inset,18.dp),start=19.dp,end=19.dp,bottom=18.dp)) {
+        val bodyLines = if (maxHeight >= 82.dp && LocalDensity.current.fontScale<=1f) 2 else 1
+        Row(Modifier.fillMaxSize(),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            NoticeIcon(notice,40.dp)
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                Text(notice.app,color=secondaryInk,fontSize=13.sp,lineHeight=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(notice.title.ifBlank { "새 알림" },color=Color.White,fontSize=17.sp,lineHeight=20.sp,fontWeight=FontWeight.Bold,
+                    maxLines=1,overflow=TextOverflow.Ellipsis)
+                if (notice.body.isNotBlank()) Text(notice.body,color=Color.White,fontSize=14.sp,lineHeight=19.sp,
+                    maxLines=bodyLines,overflow=TextOverflow.Ellipsis)
+            }
+            ActionIcon(Control.OPEN,36.dp,fill=statusPlate,click=open)
+            ActionIcon(null,36.dp,fill=statusPlate,click=close)
         }
-        ActionIcon(Control.OPEN,36.dp,fill=statusPlate,click=open)
-        ActionIcon(null,36.dp,fill=statusPlate,click=close)
+    }
+}
+
+// The queue deliberately contains no artist field. Resolve it only while a matching
+// unlocked track is expanded, without keeping another listener or persisting metadata.
+@Composable
+private fun artist(item: LiveItem): String {
+    val context = LocalContext.current
+    val track = item.track ?: return ""
+    if (item.key == previewMusic.key) return "S Island"
+    val name by produceState("", track) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val listener = ComponentName(context, IslandNotificationListener::class.java)
+                val sessions = context.getSystemService(MediaSessionManager::class.java)
+                val data = sessions?.getActiveSessions(listener).orEmpty()
+                    .filter { ActivityPolicy.allows(it.packageName, Face.MUSIC) }
+                    .mapNotNull { it.metadata }
+                    .singleOrNull {
+                        val title = it.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+                            ?: it.getString(MediaMetadata.METADATA_KEY_TITLE)
+                        title == track.title && it.getLong(MediaMetadata.METADATA_KEY_DURATION) == track.duration
+                    }
+                (data?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                    ?: data?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)).orEmpty().take(96)
+            }.getOrDefault("")
+        }
+    }
+    return name
+}
+
+@Composable
+private fun MusicTimeline(track: Track, seekable: Boolean, small: Boolean, seek: (Long) -> Unit) {
+    val pos by produceState(track.positionAt(SystemClock.elapsedRealtime()),track) {
+        do {
+            value = track.positionAt(SystemClock.elapsedRealtime())
+            if (!track.playing || value >= track.duration) break
+            delay(350)
+        } while (true)
+    }
+    var drag by remember(track) { mutableStateOf<Float?>(null) }
+    val position = drag ?: pos.toFloat()
+    val ink = TextStyle(color=secondaryInk,fontSize=10.sp,lineHeight=11.sp,fontFeatureSettings="tnum")
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(if (small) 11.dp else 17.dp),contentAlignment=Alignment.Center) {
+            Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                val corner = CornerRadius(size.height/2)
+                val x = size.width*(position/track.duration).coerceIn(0f,1f)
+                drawRoundRect(statusPlate,cornerRadius=corner)
+                drawRoundRect(Color.White,size=Size(x,size.height),cornerRadius=corner)
+                if (drag != null) drawCircle(Color.White,5.dp.toPx(),Offset(x,center.y))
+            }
+            if (seekable) Slider(value=position,onValueChange={ drag=it },
+                modifier=Modifier.fillMaxSize().graphicsLayer { alpha=0f }
+                    .semantics { contentDescription="재생 위치" },
+                valueRange=0f..track.duration.toFloat(),
+                onValueChangeFinished={ drag?.let { seek(it.toLong()) }; drag=null })
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+            Text(LiveClock.format(position.toLong()/1000),style=ink)
+            Text("−" + LiveClock.format((track.duration-position.toLong()).coerceAtLeast(0)/1000),style=ink)
+        }
     }
 }
 
 @Composable
-internal fun ExpandedCard(item: LiveItem,header: Int,actions: Interactions) {
+private fun OutputGlyph() {
+    Canvas(Modifier.size(19.dp).semantics { contentDescription = "오디오 출력" }) {
+        val bottom = Offset(center.x, size.height*.77f)
+        for (r in listOf(.27f,.44f)) {
+            val radius = size.width*r
+            drawArc(secondaryInk,135f,270f,false,center-Offset(radius,radius),Size(radius*2,radius*2),
+                style=Stroke(1.45.dp.toPx(), cap=StrokeCap.Round))
+        }
+        drawPath(Path().apply {
+            moveTo(center.x,center.y)
+            lineTo(bottom.x+size.width*.3f,size.height)
+            lineTo(bottom.x-size.width*.3f,size.height)
+            close()
+        },Color.White)
+    }
+}
+
+@Composable
+internal fun ExpandedCard(item: LiveItem, header: Int, actions: Interactions, spectrum: Boolean) {
     val view = LocalView.current
     val track = item.track
     val controls = listOf(Control.PREVIOUS,Control.PLAY,Control.PAUSE,Control.NEXT,Control.ANSWER,
@@ -94,69 +184,54 @@ internal fun ExpandedCard(item: LiveItem,header: Int,actions: Interactions) {
             ShortCard(item,actions) { perform(it) }
             return@MaterialTheme
         }
-        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=18.dp)
-            .padding(top=with(LocalDensity.current){header.toDp()},bottom=7.dp)) {
-            val small = maxHeight < 105.dp
-            val diameter = if (small) 32.dp else 36.dp
+        val inset = maxOf(18.dp,with(LocalDensity.current){header.toDp()})
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal=19.dp).padding(top=inset,bottom=8.dp)) {
+            val small = maxHeight < 108.dp
+            val diameter = if (small) 28.dp else 36.dp
+            val artSize = if (small) 28 else 42
+            val controlWidth = minOf(66.dp, maxWidth/controls.size.coerceAtLeast(1))
+            val narrow = maxWidth < 250.dp
             Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.SpaceEvenly,horizontalAlignment=Alignment.CenterHorizontally) {
-                Stagger(20) {
+                Stagger(15) {
                     AnimatedContent(item,Modifier.weight(1f),contentKey={ it.track?.title ?: it.key },
                         transitionSpec={
-                            (fadeIn(tween(240,60))+slideInVertically(tween(300)) { it/3 }) togetherWith
-                                (fadeOut(tween(155))+slideOutVertically(tween(175)) { -it/3 })
+                            (fadeIn(spring(.75f,360f))+scaleIn(spring(.75f,360f),initialScale=.88f)) togetherWith
+                                fadeOut(spring(.86f,460f)) using null
                         },label="곡 변경") { shown ->
-                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            if (shown.track!=null) CoverArt(shown,if (small) 32 else 40)
-                            Text(title(shown),Modifier.weight(1f),fontWeight=FontWeight.Bold,color=Color.White,
-                                maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=if (small) 14.sp else 17.sp)
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                            if (shown.track!=null) CoverArt(shown,artSize)
+                            Column(Modifier.weight(1f)) {
+                                Text(title(shown),fontWeight=FontWeight.SemiBold,color=Color.White,
+                                    maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=if (small) 12.sp else 16.sp,
+                                    lineHeight=if (small) 14.sp else 19.sp)
+                                if (shown.track!=null) {
+                                    val subtitle = artist(shown)
+                                    if (subtitle.isNotBlank()) Text(subtitle,color=secondaryInk,
+                                        maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=if (small) 10.sp else 13.sp,
+                                        lineHeight=if (small) 12.sp else 16.sp)
+                                }
+                            }
                         }
                     }
-                    if (small && track==null) Readout(item,14)
-                    if (Control.OPEN in item.controls) ActionIcon(Control.OPEN,diameter) { perform(Control.OPEN) }
-                    ActionIcon(null,diameter) {
+                    if (track!=null) {
+                        MusicWave(item,spectrum,small=narrow)
+                        if (!narrow) OutputGlyph()
+                    } else if (small) Readout(item,14)
+                    if (Control.OPEN in item.controls) ActionIcon(Control.OPEN,diameter*.88f) { perform(Control.OPEN) }
+                    ActionIcon(null,diameter*.88f) {
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         actions.expand(null)
                     }
                 }
-                if (!small) Stagger(55) {
-                    when {
-                        track!=null && track.duration>0 -> {
-                            val pos by produceState(track.positionAt(SystemClock.elapsedRealtime()),track) {
-                                while(track.playing && value < track.duration) {
-                                    delay(500)
-                                    value=track.positionAt(SystemClock.elapsedRealtime())
-                                }
-                            }
-                            var drag by remember(item.key) { mutableStateOf<Float?>(null) }
-                            val position = drag ?: pos.toFloat()
-                            Column(Modifier.weight(1f)) {
-                                Box(Modifier.fillMaxWidth().height(17.dp),contentAlignment=Alignment.Center) {
-                                    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
-                                        val corner = CornerRadius(size.height/2)
-                                        val x = size.width*(position/track.duration).coerceIn(0f,1f)
-                                        drawRoundRect(Color(0xFF303035),cornerRadius=corner)
-                                        drawRoundRect(lilac,size=Size(x,size.height),cornerRadius=corner)
-                                        drawCircle(lilac,5.dp.toPx(),Offset(x,center.y))
-                                    }
-                                    Slider(value=position,onValueChange={drag=it},
-                                        modifier=Modifier.fillMaxWidth().height(17.dp).graphicsLayer { alpha=0f }
-                                            .semantics { contentDescription="재생 위치" },
-                                        enabled=Control.SEEK in item.controls,valueRange=0f..track.duration.toFloat(),
-                                        onValueChangeFinished={ drag?.let { perform(Control.SEEK,it.toLong()) }; drag=null })
-                                }
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                                    Text(LiveClock.format(position.toLong()/1000),color=Color.LightGray,fontSize=10.sp,lineHeight=11.sp)
-                                    Text(LiveClock.format(track.duration/1000),color=Color.LightGray,fontSize=10.sp,lineHeight=11.sp)
-                                }
-                            }
-                        }
-                        track==null -> Readout(item,22)
-                    }
-                }
-                if (controls.isNotEmpty()) Stagger(90) {
+                if (track!=null && track.duration>0) Stagger(48) {
+                    MusicTimeline(track, Control.SEEK in item.controls, small) { perform(Control.SEEK,it) }
+                } else if (!small && track==null) Stagger(48) { Readout(item,22) }
+                if (controls.isNotEmpty()) Stagger(78) {
                     controls.forEach { control ->
-                        Box(Modifier.width(62.dp),contentAlignment=Alignment.Center) {
-                            ActionIcon(control,if (control==Control.PLAY || control==Control.PAUSE) diameter else diameter*.86f) { perform(control) }
+                        Box(Modifier.width(controlWidth-5.dp),contentAlignment=Alignment.Center) {
+                            val main = control==Control.PLAY || control==Control.PAUSE
+                            ActionIcon(control,if (main) diameter else diameter*.9f,
+                                if (track!=null) Color.Transparent else null) { perform(control) }
                         }
                     }
                 }
@@ -176,7 +251,7 @@ private fun ShortCard(item: LiveItem, actions: Interactions, perform: (Control) 
             CardStyle.TIMER -> {
                 Stagger(30) {
                     val toggle = item.controls.firstOrNull { it==Control.PAUSE || it==Control.RESUME }
-                    if (toggle!=null) ActionIcon(toggle,41.dp,Color(0xFFFF9500)) { perform(toggle) }
+                    if (toggle!=null) ActionIcon(toggle,41.dp,Color(0xFFFF9F0A)) { perform(toggle) }
                     if (Control.CANCEL in item.controls) ActionIcon(Control.CANCEL,41.dp,Color(0xFF48484A)) { perform(Control.CANCEL) }
                     else ActionIcon(null,41.dp,click=close)
                 }
@@ -187,16 +262,18 @@ private fun ShortCard(item: LiveItem, actions: Interactions, perform: (Control) 
             }
             CardStyle.CALL -> {
                 Stagger(25) {
-                    if (item.face==Face.INCOMING) {
+                    run {
                         val link = if (Control.OPEN in item.controls) Modifier.clickable(role=Role.Button,
                             onClickLabel="앱 열기") { perform(Control.OPEN) } else Modifier
                         Canvas(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF888990)).then(link)) {
                             drawCircle(Color.White,size.width*.16f,Offset(center.x,size.height*.36f))
                             drawOval(Color.White,Offset(size.width*.17f,size.height*.58f),Size(size.width*.66f,size.height*.56f))
                         }
-                    } else if (Control.OPEN in item.controls) ActionIcon(Control.OPEN,38.dp) { perform(Control.OPEN) }
-                    Text(title(item),color=Color.White,fontSize=14.sp)
-                    if (readout!=null) Number(readout,mint,13)
+                    }
+                    Column {
+                        Text(title(item),color=Color.White,fontSize=14.sp,lineHeight=17.sp)
+                        if (readout!=null) Number(readout,mint,13)
+                    }
                 }
                 Stagger(60) {
                     val commands = listOf(Control.DECLINE,Control.ANSWER,Control.MUTE,Control.SPEAKER,Control.END)
@@ -222,14 +299,18 @@ private fun ShortCard(item: LiveItem, actions: Interactions, perform: (Control) 
 @Composable
 internal fun ActionIcon(command: Control?, diameter: Dp, fill: Color? = null, click: () -> Unit) {
     val bg = fill ?: when(command) {
-        Control.ANSWER -> Color(0xFF159E62)
-        Control.END,Control.DECLINE -> Color(0xFFE74250)
+        Control.ANSWER,Control.SPEAKER -> mint
+        Control.END,Control.DECLINE -> coral
         Control.CANCEL -> Color.Black
         else -> statusPlate
     }
     val desc = labels[command] ?: "닫기"
-    Canvas(Modifier.size(diameter).clip(CircleShape).background(bg)
-        .semantics { contentDescription = desc }.clickable(role=Role.Button,onClick=click).padding(diameter*.235f)) {
+    val shape = when (command) {
+        Control.END, Control.ANSWER, Control.DECLINE, Control.MUTE, Control.SPEAKER -> CircleShape
+        else -> concentric(19.dp)
+    }
+    Canvas(Modifier.size(diameter).clip(shape).background(bg)
+        .semantics { contentDescription = desc }.clickable(role=Role.Button,onClick=click).padding(diameter * if (fill == Color.Transparent) .09f else .235f)) {
         scale(size.minDimension/24f,pivot=Offset.Zero) {
             val ink = Color.White
             val stroke = Stroke(2.2f,cap=StrokeCap.Round,join=StrokeJoin.Round)

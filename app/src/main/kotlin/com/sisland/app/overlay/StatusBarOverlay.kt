@@ -1,6 +1,5 @@
 package com.sisland.app.overlay
 
-import android.accessibilityservice.AccessibilityService
 import android.content.*
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -62,7 +61,7 @@ private class Radio(val update: (String?)->Unit) : TelephonyCallback(),Telephony
 
 @RequiresApi(31)
 @Composable
-internal fun StatusBarOverlay(service: AccessibilityService, screen: Screen, height: Int, nativeInset: Int,
+internal fun StatusBarOverlay(service: Context, screen: Screen, height: Int, nativeInset: Int,
                               lens: Box, options: Options, noticeApps: List<String>, frame: () -> Frame?) {
     val systemDark = isSystemInDarkTheme()
     val dark = when (options.ink) {

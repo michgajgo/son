@@ -12,6 +12,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.sisland.app.live.Cover
+import com.sisland.app.activity.LiveItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -49,10 +55,40 @@ private fun outputSpectrum(context: Context, publish: (FloatArray) -> Unit): Vis
     }
 }
 
+/** A coarse RGB histogram, sampled only when the (already downscaled) artwork changes. */
+private fun artworkTint(cover: Cover): Color {
+    val image = cover.image
+    val buckets = IntArray(512)
+    val colors = IntArray(512)
+    for (y in 0 until image.height step 4) for (x in 0 until image.width step 4) {
+        val pixel = image.getPixel(x, y)
+        if ((pixel ushr 24) < 192) continue
+        val key = ((pixel shr 15) and 448) or ((pixel shr 10) and 56) or ((pixel shr 5) and 7)
+        val color = Color(pixel)
+        if (color.luminance() < .02f) continue
+        colors[key] = pixel
+        buckets[key]++
+    }
+    val winner = buckets.indices.maxBy { buckets[it] }
+    if (buckets[winner] == 0) return lilac
+    val color = Color(colors[winner]).copy(alpha = 1f)
+    return if (color.luminance() < .22f) androidx.compose.ui.graphics.lerp(color, Color.White, .44f) else color
+}
+
 @Composable
-internal fun Wave(playing: Boolean,spectrum: Boolean,small: Boolean = false) {
+internal fun MusicWave(item: LiveItem, spectrum: Boolean, small: Boolean = false) {
+    val cover = item.track?.art as? Cover
+    val demo = item.key == previewMusic.key
+    val playing = item.track?.playing == true
+    val fallbackColor = if (demo) Color(0xFFBAA1FF) else lilac
+    val tint by produceState(fallbackColor, cover, demo) {
+        value = if (cover == null) fallbackColor else withContext(Dispatchers.Default) {
+            runCatching { artworkTint(cover) }.getOrDefault(lilac)
+        }
+    }
     val context = LocalContext.current
     val volume by produceState(false,playing) {
+        if (demo) return@produceState
         val audio = context.getSystemService(AudioManager::class.java)
         value = false
         while (isActive && playing) {
@@ -61,11 +97,11 @@ internal fun Wave(playing: Boolean,spectrum: Boolean,small: Boolean = false) {
             delay(450)
         }
     }
-    val active = playing && volume
+    val active = playing && (demo || volume)
     var bins by remember { mutableStateOf<FloatArray?>(null) }
     DisposableEffect(active,spectrum) {
         var listening = true
-        val visualizer = if (active && spectrum) outputSpectrum(context) { if (listening) bins=it } else null
+        val visualizer = if (active && spectrum && !demo) outputSpectrum(context) { if (listening) bins=it } else null
         onDispose {
             listening = false
             runCatching { visualizer?.release() }
@@ -91,7 +127,7 @@ internal fun Wave(playing: Boolean,spectrum: Boolean,small: Boolean = false) {
             val rhythm = .48f+.25f*sin(8*p-i*.83f)+.16f*sin((11+i%3)*p+i)+.1f*cos(3*p+i)
             val amplitude = if (!moving) .09f else .13f+.78f*(if (levels==null) rhythm else smoothed[i].value)
             val h = size.height*amplitude*.46f
-            drawLine(lilac,Offset(x,center.y-h),Offset(x,center.y+h),
+            drawLine(tint,Offset(x,center.y-h),Offset(x,center.y+h),
                 min(size.width/n*.58f,2.3.dp.toPx()),StrokeCap.Round)
         }
     }

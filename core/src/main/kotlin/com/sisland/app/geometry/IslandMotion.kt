@@ -2,13 +2,13 @@ package com.sisland.app.geometry
 
 /** Spring parameters for the visible part of the transition, not banner dwell time. */
 enum class IslandMotion(val damping: Float, val stiffness: Float) {
-    OPEN(.82f, 185f),
-    CLOSE(.81f, 205f),
-    COMPACT(.80f, 210f);
+    OPEN(.75f, 360f),
+    CLOSE(.86f, 460f),
+    COMPACT(.77f, 390f);
 
     companion object {
-        fun exitAlpha(progress: Float) = (1f-progress/.52f).coerceIn(0f,1f)
-        fun enterAlpha(progress: Float) = ((progress-.30f)/.66f).coerceIn(0f,1f)
+        fun exitAlpha(progress: Float) = (1f-progress/.48f).coerceIn(0f,1f)
+        fun enterAlpha(progress: Float) = ((progress-.60f)/(1f-.60f)).coerceIn(0f,1f)
 
         // In a split the main pill narrows first, then the circle peels away.
         fun detach(progress: Float): Float {

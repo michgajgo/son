@@ -14,7 +14,7 @@ class ReferenceMotionTest {
     private fun shape(count: Int, style: CardStyle? = null, event: Mini? = null) =
         Morph.make(base,m,count,style!=null,event!=null,Options(),Calibration(),style ?: CardStyle.FULL,event)
 
-    @Test fun openMatchesTheThreeHundredMillisecondExpansion() {
+    @Test fun openingHasASmallOvershootAndClosingSettlesMoreFirmly() {
         // Unit mass spring from rest, sampled at 30 fps with system animation scale 1.
         fun sample(frame: Int): Double {
             val z = IslandMotion.OPEN.damping.toDouble()
@@ -23,16 +23,18 @@ class ReferenceMotionTest {
             val t = frame/30.0
             return 1-kotlin.math.exp(-w*z*t)*(kotlin.math.cos(w*a*t)+z/a*kotlin.math.sin(w*a*t))
         }
-        assertTrue(sample(3) in 0.40..0.49)
-        assertTrue(sample(6) in 0.78..0.90)
-        assertTrue(sample(9) in 0.97..1.01)
-        assertTrue((0..30).maxOf { sample(it) } < 1.02)
+        assertTrue(sample(3) in 0.62..0.70)
+        assertTrue(sample(6) in 0.99..1.02)
+        assertTrue(sample(9) in 1.00..1.03)
+        assertTrue((0..30).maxOf { sample(it) } in 1.02..1.04)
+        assertTrue(IslandMotion.CLOSE.damping in .84f.. .88f)
+        assertTrue(IslandMotion.CLOSE.stiffness in 420f..500f)
     }
 
     @Test fun contentAndDetachmentFollowTheOutline() {
         assertEquals(1f,IslandMotion.exitAlpha(0f),0f)
         assertEquals(0f,IslandMotion.exitAlpha(.55f),0f)
-        assertEquals(0f,IslandMotion.enterAlpha(.25f),0f)
+        assertEquals(0f,IslandMotion.enterAlpha(.60f),0f)
         assertEquals(1f,IslandMotion.enterAlpha(1f),0f)
         val single = shape(1).target
         val split = shape(2)
@@ -43,17 +45,20 @@ class ReferenceMotionTest {
         assertEquals(emerging,shape(1).at(split.at(single,.7f),0f).bubble)
     }
 
-    @Test fun scalesCompactAndWingsOnOnePointGrid() {
-        assertEquals(288,base.box.width)
-        assertEquals(102,base.box.height)
-        assertEquals(51f,base.radius,.001f)
+    @Test fun capsuleUsesDensityAndWingsReserveRoomForTheLens() {
+        assertEquals(378,base.box.width)
+        assertEquals(111,base.box.height)
+        assertEquals(55.5f,base.radius,.001f)
         val single = shape(1).layout
-        assertEquals(492,single.target.box.width)
-        assertEquals(135,single.gapStart-single.target.box.left)
-        assertEquals(135,single.target.box.right-single.gapEnd)
+        assertEquals(528,single.target.box.width)
+        assertEquals(162,single.gapStart-single.target.box.left)
+        assertEquals(162,single.target.box.right-single.gapEnd)
         for (dpi in listOf(320,420,560,640)) {
             val other = m.copy(screen=s.copy(density=dpi))
-            assertEquals(base,PillBoundsCalculator.calculate(other,Calibration()))
+            val capsule = PillBoundsCalculator.calculate(other,Calibration())!!
+            assertEquals(other.screen.px(126), capsule.box.width)
+            assertEquals(other.screen.px(37), capsule.box.height)
+            assertEquals(capsule.box.height/2f, capsule.radius, 0f)
         }
     }
 
@@ -63,7 +68,7 @@ class ReferenceMotionTest {
             assertEquals(252,short.box.height)
             assertEquals(126f,short.radius,0f)
         }
-        assertEquals(Box(30,0,1149,480),shape(1,CardStyle.FULL).target.bounds)
+        assertEquals(Box(30,32,1149,512),shape(1,CardStyle.FULL).target.bounds)
         assertEquals(1074,shape(0,event=Mini.CHARGE).target.bounds.width)
         assertEquals(3000L,Mini.CHARGE.durationMs)
         assertTrue(Mini.UNLOCK.durationMs < Mini.SILENT.durationMs)
@@ -75,9 +80,26 @@ class ReferenceMotionTest {
         assertNotNull(triple.opposite)
         assertTrue(triple.bounds.left >= s.points(58f))
         assertTrue(triple.bounds.right <= s.points(317f))
-        assertEquals(102,triple.bubble!!.width)
-        assertEquals(102,triple.opposite!!.height)
+        assertEquals(111,triple.bubble!!.width)
+        assertEquals(111,triple.opposite!!.height)
         assertTrue(m.statusHeight >= base.box.bottom)
+    }
+
+    @Test fun expansionKeepsTheCalibratedTopThroughOvershootAndInterruption() {
+        for (y in listOf(-1, 0, 28, 450)) for (height in listOf(40,100,260)) {
+            val c = Calibration(activeTopPx = y, activeHeight = height)
+            fun state(open: Boolean, style: CardStyle) = Morph.make(base,m,1,open,false,Options(),c,style)
+            for (style in CardStyle.entries) {
+                val closed = state(false, style)
+                val open = state(true, style)
+                val anchor = closed.target.main.box.top
+                for (fraction in listOf(0f,.2f,.65f,1.03f,1f)) {
+                    val frame = open.at(closed.target, fraction)
+                    assertEquals(anchor, frame.main.box.top)
+                    assertEquals(anchor, closed.at(frame, fraction).main.box.top)
+                }
+            }
+        }
     }
 
     @Test fun interruptionsKeepCameraAtCenterAndFrameInFixedWindow() {

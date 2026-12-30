@@ -37,7 +37,7 @@ internal fun TorchCard(lamp: TorchState, header: Int, actions: Interactions) {
     LaunchedEffect(lamp.strength) { adjustment=null }
     val shown=adjustment ?: lamp.strength
     val strength by animateFloatAsState(shown.toFloat()/maximum,
-        spring(.85f,270f),label="손전등 광량")
+        spring(.75f,360f),label="손전등 광량")
     val submit by rememberUpdatedState<(Int)->Boolean> { level ->
         actions.perform(TorchState.KEY,Control.SEEK,level.toLong()).also { success ->
             if (success) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -79,7 +79,7 @@ internal fun TorchCard(lamp: TorchState, header: Int, actions: Interactions) {
                 }
             }
         }
-    Column(Modifier.fillMaxSize().padding(start=14.dp,end=14.dp,
+    Column(Modifier.fillMaxSize().padding(start=19.dp,end=19.dp,
         top=with(LocalDensity.current) { header.toDp() },bottom=10.dp),
         horizontalAlignment=Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
@@ -90,11 +90,11 @@ internal fun TorchCard(lamp: TorchState, header: Int, actions: Interactions) {
         Canvas(Modifier.fillMaxWidth().weight(1f).then(input)) {
             if (size.width<1f || size.height<1f) return@Canvas
             val light=strength.coerceIn(0f,1f)
-            val lampX=size.width*.43f
+            val lampX=center.x
             val lampY=size.height*.78f
             val rayLength=size.height*(.25f+.43f*light)
             val halfWidth=size.width*(.15f+.19f*light)
-            val lens=size.width*.076f
+            val lens=minOf(size.width*.076f,size.height*.083f)
             val beam=Path().apply {
                 moveTo(lampX-lens,lampY)
                 quadraticTo(lampX-halfWidth*.48f,lampY-rayLength*.42f,lampX-halfWidth,lampY-rayLength)
@@ -102,11 +102,18 @@ internal fun TorchCard(lamp: TorchState, header: Int, actions: Interactions) {
                 quadraticTo(lampX+halfWidth*.48f,lampY-rayLength*.42f,lampX+lens,lampY)
                 close()
             }
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFE3E2FF).copy(.14f*light),Color.Transparent),
+                Offset(lampX,lampY),rayLength),rayLength,Offset(lampX,lampY))
             drawPath(beam,Brush.verticalGradient(
                 0f to Color.Transparent,
-                .66f to amber.copy(alpha=.14f+.18f*light),
-                1f to Color(0xFFFFF0C9).copy(alpha=.42f+.48f*light),
+                .66f to Color(0xFFCAC9FF).copy(alpha=.18f+.24f*light),
+                1f to Color(0xFFF5F4FF).copy(alpha=.42f+.48f*light),
                 startY=lampY-rayLength,endY=lampY))
+            val arc = Path().apply {
+                moveTo(lampX-halfWidth,lampY-rayLength)
+                quadraticTo(lampX,lampY-rayLength*1.2f,lampX+halfWidth,lampY-rayLength)
+            }
+            drawPath(arc,Color.White.copy(.35f+.4f*light),style=Stroke(1.dp.toPx()))
             val lensCorners=CornerRadius(lens*.26f)
             drawRoundRect(statusText,Offset(lampX-lens,lampY),Size(lens*2f,lens*.41f),lensCorners)
             val handle=Path().apply {

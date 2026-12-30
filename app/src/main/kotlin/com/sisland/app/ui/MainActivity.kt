@@ -5,8 +5,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
-import android.net.Uri
 import android.os.Build
+import androidx.core.net.toUri
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
@@ -22,7 +22,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sisland.app.*
@@ -31,7 +30,6 @@ import com.sisland.app.overlay.DisplayMeasurement
 import com.sisland.app.service.IslandNotificationListener
 import com.sisland.app.service.IslandTileService
 import com.sisland.app.state.Phase
-import com.sisland.app.state.Preview
 
 class MainActivity : ComponentActivity() {
     private var unrestricted by mutableStateOf(false)
@@ -41,43 +39,49 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val s by island.state.collectAsStateWithLifecycle()
-            var page by rememberSaveable { mutableStateOf("main") }
+            var page by rememberSaveable { mutableStateOf(Page.HOME) }
+            var section by rememberSaveable { mutableStateOf(Section.STATUS) }
             val initial = !s.onboarded && s.phase != Phase.UNSUPPORTED
-            fun back() { island.save(); page = if (page=="apps") "options" else "main" }
-            BackHandler(page != "main") { back() }
-            MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Paper,
-                onBackground = Ink, surface = Color.White, onSurface = Ink)) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
-                    val reserve = if (page == "calibrate" && s.accessibilityReady) when (s.preview) {
-                        Preview.EXPANDED -> (s.calibration.cardHeight+s.calibration.top-16).coerceAtLeast(100).dp
-                        Preview.ACTIVE, Preview.IDLE -> 36.dp
-                        else -> 0.dp
-                    } else 0.dp
-                    Box(Modifier.safeDrawingPadding().padding(top=reserve), contentAlignment = Alignment.TopCenter) {
-                        key(page, initial, s.phase == Phase.UNSUPPORTED) {
-                            Column(Modifier.widthIn(max = 580.dp).fillMaxWidth()
-                                .verticalScroll(rememberScrollState()).padding(22.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                when {
-                                    s.phase == Phase.UNSUPPORTED -> UnsupportedScreen { refreshPreview() }
-                                    !s.loaded -> CircularProgressIndicator()
-                                    initial || page == "setup" -> OnboardingScreen(s, unrestricted, ::settings) {
-                                        island.finishSetup(); page = "main"
-                                    }
-                                    page == "calibrate" -> CalibrationScreen(s, island, ::refreshPreview, ::back)
-                                    page == "options" -> OptionsScreen(s,island,{page="apps"},::back)
-                                    page == "apps" -> AppRules(s.options,island::options,::back)
-                                    page == "diagnostics" -> Diagnostics(s,unrestricted,::back)
-                                    else -> HomeScreen(s, island, { page = "setup" }, {
-                                        refreshPreview(); page = "calibrate"
-                                    }, ::requestTile, {page="options"}, {page="diagnostics"})
+            fun navigate(target: Page) {
+                if (page == target) return
+                island.save()
+                if (target == Page.SIZE) refreshPreview()
+                page = target
+            }
+            fun back() = navigate(if (page == Page.APPS) Page.OPTIONS else Page.HOME)
+            BackHandler(page != Page.HOME) { back() }
+            IslandTheme {
+                Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
+                    Column(Modifier.safeDrawingPadding(),horizontalAlignment=Alignment.CenterHorizontally) {
+                        Column(Modifier.weight(1f).widthIn(max=520.dp).fillMaxWidth().padding(horizontal=16.dp)) {
+                            if (s.saveFailed && s.phase != Phase.UNSUPPORTED) {
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    Text("설정을 저장하지 못했어요.",Modifier.weight(1f),color=MaterialTheme.colorScheme.error)
+                                    TextButton(onClick=island::save) { Text("다시 시도") }
                                 }
-                                if (s.saveFailed && s.phase != Phase.UNSUPPORTED) {
-                                    Text("설정을 저장하거나 불러오지 못했어요. 현재 조정값은 미리보기에만 적용돼요.", color = MaterialTheme.colorScheme.error)
-                                    TextButton(onClick = island::save) { Text("저장 다시 시도") }
+                            }
+                            key(page,initial,s.phase == Phase.UNSUPPORTED) {
+                                when {
+                                    s.phase == Phase.UNSUPPORTED -> ScrollPage { UnsupportedScreen { refreshPreview() } }
+                                    !s.loaded -> CircularProgressIndicator(Modifier.padding(20.dp))
+                                    initial || page == Page.PERMISSIONS -> OnboardingScreen(s,unrestricted,::settings) {
+                                        island.finishSetup()
+                                        navigate(Page.HOME)
+                                    }
+                                    page == Page.SIZE -> CalibrationScreen(s,island,::refreshPreview,::back)
+                                    page == Page.OPTIONS -> OptionsScreen(s,island,section,{ section=it },
+                                        { navigate(Page.APPS) },::requestTile)
+                                    page == Page.APPS -> ScrollPage { AppRules(s.options,island::options,::back) }
+                                    else -> ScrollPage {
+                                        HomeScreen(s,island,{ navigate(Page.PERMISSIONS) },{ navigate(Page.SIZE) }) {
+                                            section=it
+                                            navigate(Page.OPTIONS)
+                                        }
+                                    }
                                 }
                             }
                         }
+                        if (!initial && s.loaded && s.phase != Phase.UNSUPPORTED) BottomTabs(page,::navigate)
                     }
                 }
             }
@@ -104,7 +108,7 @@ class MainActivity : ComponentActivity() {
         else island.preview(runCatching { previewMeasurement.read() }.getOrNull())
     }
     private fun settings(destination: Destination) {
-        val info = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        val info = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())
         val choices = when (destination) {
             Destination.ACCESS -> listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             Destination.NOTIFICATIONS -> listOf(

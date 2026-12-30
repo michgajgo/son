@@ -45,7 +45,7 @@ internal fun LockMark(open: Boolean) {
 @Composable
 private fun Caption(text: String, color: Color) {
     BasicText(text,maxLines=1,overflow=TextOverflow.Ellipsis,
-        style=TextStyle(color=color,fontWeight=FontWeight.Medium,fontSize=13.sp))
+        style=TextStyle(color=color,fontWeight=FontWeight.Medium,fontSize=13.sp,fontFeatureSettings="tnum"))
 }
 
 /** Swap the captions in place so a longer translation never pushes an icon off its wing. */
@@ -68,13 +68,13 @@ private fun FlipLabel(before: String, after: String, start: Color, end: Color, p
 internal fun TorchContent(on: Boolean, torch: TorchState, caption: String?, closing: Boolean) {
     var light by remember { mutableFloatStateOf(if (caption==null && on || caption!=null && !on) 1f else 0f) }
     var reveal by remember { mutableFloatStateOf(0f) }
-    val fade by animateFloatAsState(if (closing) 0f else 1f,tween(105),label="손전등 글자")
+    val fade by animateFloatAsState(if (closing) 0f else 1f,spring(.86f,460f),label="손전등 글자")
     val strength by animateFloatAsState(torch.strength.toFloat()/torch.maximum.coerceAtLeast(1),
-        tween(190),label="손전등 밝기")
+        spring(.75f,360f),label="손전등 밝기")
     LaunchedEffect(on,caption) {
         val initial=light
         if (caption==null) {
-            Animatable(initial).animateTo(if (on) 1f else 0f,tween(165)) { light=value }
+            Animatable(initial).animateTo(if (on) 1f else 0f,spring(.75f,360f)) { light=value }
         } else {
             reveal=0f
             Animatable(0f).animateTo(780f,tween(780,easing=LinearEasing)) {
@@ -86,6 +86,7 @@ internal fun TorchContent(on: Boolean, torch: TorchState, caption: String?, clos
     Row(Modifier.fillMaxSize().padding(start=8.dp,end=16.dp),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.SpaceBetween) {
         TorchIcon(on,30.dp,strength) { light }
+        if (caption == null && on) Canvas(Modifier.size(6.dp)) { drawCircle(amber) }
         if (caption!=null) Box(Modifier.graphicsLayer { alpha=fade }) {
             FlipLabel(if (on) "끔" else "켬",caption,if (on) statusText.copy(.7f) else amber,
                 if (on) amber else statusText.copy(.7f)) { reveal }
@@ -177,13 +178,13 @@ internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
     if (type == Mini.UNLOCK_CHECK) return UnlockCheck()
     if (type == Mini.SILENT || type == Mini.VIBRATE || type == Mini.SOUND) return SoundEvent(pulse,layout)
     val progress = remember(pulse) { Animatable(0f) }
-    LaunchedEffect(pulse) { delay(95); progress.animateTo(1f,spring(.82f,195f)) }
+    LaunchedEffect(pulse) { delay(95); progress.animateTo(1f,spring(.77f,390f)) }
     val notice = pulse.notice
     val color = when(type) {
         Mini.LOW,Mini.SILENT,Mini.SCREEN,Mini.RECORD,Mini.SAVED -> coral
         Mini.CHARGE,Mini.HEADSET,Mini.COMPLETE -> mint
         Mini.FOCUS_ON -> lilac
-        Mini.TORCH_OFF,Mini.FOCUS_OFF -> Color.LightGray
+        Mini.TORCH_OFF,Mini.FOCUS_OFF -> secondaryInk
         else -> Color.White
     }
     val level = pulse.level
@@ -214,7 +215,20 @@ internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
     Wings(layout, {
         Stagger(45) {
             when {
-                power -> Caption(if (type==Mini.LOW) "배터리 부족" else "충전 중",Color.White)
+                power -> {
+                    if (type == Mini.CHARGE) Canvas(Modifier.size(12.dp,18.dp)) {
+                        drawPath(Path().apply {
+                            moveTo(size.width*.6f,0f)
+                            lineTo(0f,size.height*.57f)
+                            lineTo(center.x,size.height*.57f)
+                            lineTo(size.width*.4f,size.height)
+                            lineTo(size.width,size.height*.4f)
+                            lineTo(center.x,size.height*.4f)
+                            close()
+                        },mint)
+                    }
+                    Caption(if (type==Mini.LOW) "배터리 부족" else "충전 중",Color.White)
+                }
                 type == Mini.UNLOCK -> LockMark(true)
                 notice!=null -> NoticeIcon(notice,24.dp)
                 else -> Canvas(Modifier.size(22.dp).graphicsLayer {

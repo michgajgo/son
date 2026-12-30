@@ -1,13 +1,18 @@
 package com.sisland.app.ui
 
 import android.os.Build
+import androidx.core.net.toUri
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.sisland.app.overlay.TorchIcon
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,19 +30,6 @@ import com.sisland.app.device.Verdict
 import com.sisland.app.runtime.IslandController
 import com.sisland.app.state.*
 
-val Blue = Color(0xFF165BD5)
-val Paper = Color(0xFFF4F6FA)
-val Ink = Color(0xFF10192A)
-val Muted = Color(0xFF4C5D76)
-val Panel = RoundedCornerShape(24.dp)
-
-@Composable
-fun Heading(title: String) = Text(title, fontSize = 30.sp, lineHeight = 39.sp,
-    fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
-
-@Composable
-fun Detail(text: String) = Text(text, color = Muted, fontSize = 15.sp, lineHeight = 24.sp)
-
 @Composable
 fun UnsupportedScreen(refresh: () -> Unit) {
     Spacer(Modifier.height(32.dp))
@@ -53,162 +45,207 @@ fun UnsupportedScreen(refresh: () -> Unit) {
     }
 }
 
-enum class Destination { ACCESS, NOTIFICATIONS, BATTERY, INFO }
+internal enum class Page(val label: String, val icon: Glyph) {
+    HOME("홈",Glyph.HOME), OPTIONS("표시",Glyph.SETTINGS), SIZE("크기",Glyph.TARGET),
+    PERMISSIONS("권한",Glyph.CHECK), APPS("앱별 숨김",Glyph.LOCK)
+}
+
+internal enum class Section(val title: String) { STATUS("상태바"), NOTICE("알림"), SHAPE("모양"), SECURITY("보안") }
 
 @Composable
-fun OnboardingScreen(s: IslandState, unrestricted: Boolean, launchSettings: (Destination) -> Unit, done: () -> Unit) {
-    var help by rememberSaveable { mutableStateOf(false) }
-    val p = s.permissions
-    Heading(if (s.onboarded) "권한 확인" else "S 아일랜드 설정")
-    Detail("두 가지 권한을 허용한 뒤 메인 화면에서 켜세요. 카메라 양쪽에 활동을 표시하고 주변 배경은 그대로 보여요.")
-    LinearProgressIndicator(progress = { listOf(p.accessibility,p.notifications).count { it } / 2f },
-        modifier = Modifier.fillMaxWidth())
-    Column(Modifier.fillMaxWidth().background(Color.White, Panel).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PermissionStep("1. 접근성 서비스", "설치된 앱에서 S 아일랜드를 켜세요. 상태바 양옆은 투명하며 배경을 캡처하지 않아요. 글자나 입력값은 조회하지 않아요.",
-            p.accessibility, "접근성 설정") { launchSettings(Destination.ACCESS) }
+internal fun BottomTabs(page: Page, go: (Page) -> Unit) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface),
+        horizontalAlignment=Alignment.CenterHorizontally) {
         HorizontalDivider()
-        PermissionStep("2. 알림 접근", "음악과 통화, 시계, 진행률을 표시하고 일반 알림은 기본적으로 내용 없이 알려요. 알림·음악 정보를 저장하거나 외부로 보내지 않아요.",
-            p.notifications, "알림 접근 설정") { launchSettings(Destination.NOTIFICATIONS) }
-        HorizontalDivider()
-        PermissionStep("3. 배터리 설정 · 선택", "표시가 자주 끊기면 배터리 최적화 목록에서 제외하거나 앱 정보의 배터리 사용을 제한 없음으로 바꿔 주세요.",
-            unrestricted, "배터리 설정") { launchSettings(Destination.BATTERY) }
-    }
-    if (!p.granted && Build.VERSION.SDK_INT >= 33) {
-        TextButton(onClick = { help = !help }) { Text(if (help) "안내 접기" else "‘제한된 설정’으로 차단됐나요?") }
-        if (help) {
-            Detail("직접 설치한 앱은 Android 15·16 등에서 설정이 제한될 수 있어요. 출처를 신뢰할 때만 앱 정보 → 오른쪽 위 더보기 → 제한된 설정 허용을 선택하고 돌아오세요. 기기 정책에 따라 이 항목이 없을 수 있어요.")
-            OutlinedButton(onClick = { launchSettings(Destination.INFO) }) { Text("앱 정보 열기") }
+        Row(Modifier.widthIn(max=460.dp).fillMaxWidth().padding(horizontal=10.dp,vertical=6.dp).selectableGroup(),
+            horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            for (item in Page.entries.filterNot { it==Page.APPS }) {
+                val active = item==page || (item==Page.OPTIONS && page==Page.APPS)
+                val color = if (active) Blue else Muted
+                Column(Modifier.weight(1f).clip(Inner)
+                    .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                    .selectable(active,role=Role.Tab) { go(item) }.heightIn(min=52.dp),
+                    verticalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterVertically),
+                    horizontalAlignment=Alignment.CenterHorizontally) {
+                    IconLine(item.icon,color)
+                    Text(item.label,color=color,fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.Bold)
+                }
+            }
         }
     }
-    Button(onClick = done, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
-        Text(if (p.granted) "설정 마치기" else "꺼진 상태로 돌아가기")
-    }
 }
 
 @Composable
-private fun PermissionStep(title: String, description: String, allowed: Boolean, label: String, launch: () -> Unit) {
-    Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-    Detail(description)
-    OutlinedButton(onClick = launch) { Text(if (allowed) "$label · 허용됨" else label) }
+internal fun ScrollPage(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top=12.dp,bottom=24.dp),
+        verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
 }
 
-private fun description(s: IslandState) = when {
-    !s.permissions.granted -> "필수 권한이 없어 표시할 수 없어요. 권한을 확인해 주세요."
-    s.phase == Phase.STARTING -> "접근성과 알림 서비스를 연결하고 있어요."
+@Composable
+internal fun Header(title: String, trailing: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(horizontal=4.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+        Heading(title)
+        trailing()
+    }
+}
+
+private fun summary(s: IslandState) = when {
+    !s.permissions.granted -> "필수 권한을 허용해 주세요."
+    s.phase == Phase.STARTING -> "서비스를 연결하고 있어요."
     else -> when (s.reason) {
-        Reason.DISCONNECTED, Reason.TIMEOUT -> "서비스에 다시 연결하고 있어요."
-        Reason.POSITION -> "카메라 위치를 맞출 수 없어요. 세로 화면에서 다시 측정해 주세요."
-        Reason.WINDOW -> "알약을 표시할 수 없어요. 접근성 서비스를 확인해 주세요."
-        Reason.LOCKED -> "화면 잠금을 풀면 다시 표시해요."
+        Reason.DISCONNECTED,Reason.TIMEOUT -> "서비스에 다시 연결하고 있어요."
+        Reason.POSITION,Reason.NO_CUTOUT -> "세로 화면에서 카메라 위치를 다시 맞춰 주세요."
+        Reason.WINDOW -> "접근성 서비스를 확인해 주세요."
+        Reason.LOCKED -> "잠금을 풀면 다시 표시해요."
         Reason.LANDSCAPE -> "가로 화면에서는 잠시 숨겨요."
-        Reason.PROTECTED -> "보호할 앱에서 아일랜드를 숨겼어요."
-        Reason.KEYBOARD -> "키보드가 열려 있어 잠시 숨겼어요."
-        Reason.FULLSCREEN -> "전체 화면이나 게임에서 잠시 숨겼어요."
+        Reason.PROTECTED -> "보호할 앱에서는 숨겨요."
+        Reason.KEYBOARD -> "키보드가 열려 있어 잠시 숨겨요."
+        Reason.FULLSCREEN -> "전체 화면에서는 잠시 숨겨요."
         Reason.MEASURING -> "카메라 위치를 측정하고 있어요."
-        Reason.NO_CUTOUT -> "카메라 영역이 확인되지 않아 숨겼어요. 세로 화면에서 다시 측정해 주세요."
         else -> when {
-            s.visible && s.queue.visible.isNotEmpty() -> "활동 ${s.queue.visible.size}개를 표시하고 있어요. 길게 눌러 펼치고 좌우로 밀어 표시만 숨기세요."
-            s.active && s.options.transparent -> "활동을 기다리는 동안에는 알약을 숨겨요."
-            s.visible && s.options.torchShortcut -> "빈 알약을 길게 누르면 손전등을 켤 수 있어요."
-            s.visible -> "실시간 활동을 기다리고 있어요. 빈 알약은 터치를 가로채지 않아요."
-            else -> "켜면 전면 카메라 주위에 음악과 전화, 시계 활동이 나타나요."
+            !s.userEnabled -> "켜면 카메라 옆에 활동이 표시돼요."
+            s.queue.visible.isNotEmpty() -> "활동 ${s.queue.visible.size}개를 표시하고 있어요."
+            s.options.transparent -> "활동이 시작되면 알약이 나타나요."
+            s.options.torchShortcut -> "알약을 길게 눌러 손전등을 켜요."
+            else -> "음악·통화·시계를 카메라 옆에 띄워요."
         }
     }
 }
 
 @Composable
-fun HomeScreen(s: IslandState, controller: IslandController, setup: () -> Unit, calibrate: () -> Unit, tile: () -> Unit, options: () -> Unit, diagnostic: () -> Unit) {
-    Heading("S 아일랜드")
-    PillPreview(s, false)
-    Column(Modifier.fillMaxWidth().background(Color.White, Panel).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(when {
-                s.phase == Phase.STARTING -> "연결 중"
-                s.visible -> "표시 중"
-                s.active -> "일시 숨김"
-                s.userEnabled -> "연결 대기"
-                else -> "꺼짐"
-            }, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 23.sp)
-            Switch(checked = s.userEnabled, onCheckedChange = { enabled ->
-                if (!enabled) controller.stop() else if (!s.permissions.granted) setup() else controller.start()
-            }, modifier = Modifier.semanticsLabel("아일랜드 켜기 또는 끄기"))
+internal fun HomeScreen(s: IslandState, controller: IslandController, setup: () -> Unit,
+                        calibrate: () -> Unit, options: (Section) -> Unit) {
+    val ready = s.permissions.granted
+    val state = when {
+        !ready -> "권한 필요"
+        s.phase == Phase.STARTING -> "연결 중"
+        s.visible -> "표시 중"
+        s.active && s.reason != null -> "일시 숨김"
+        s.active -> "활동 대기"
+        s.userEnabled -> "연결 대기"
+        else -> "꺼짐"
+    }
+    val color = when {
+        !ready -> MaterialTheme.colorScheme.error
+        s.active && s.reason == null -> Positive
+        else -> Muted
+    }
+    Header("S 아일랜드") { Tag(state,color,color.copy(alpha=.11f)) }
+    PreviewCard(s)
+    Sheet {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(10.dp).background(color,androidx.compose.foundation.shape.CircleShape))
+                    Heading(when (state) {
+                        "표시 중" -> "켜져 있어요"
+                        "꺼짐" -> "꺼져 있어요"
+                        else -> state
+                    })
+                }
+                Detail(summary(s))
+            }
+            if (!ready && !s.userEnabled) Action("권한 설정",onClick=setup)
+            else Box(Modifier.heightIn(min=48.dp).semanticsLabel("S 아일랜드 켜기 또는 끄기")
+                .toggleable(s.userEnabled,role=Role.Switch) {
+                    if (!it) controller.stop() else if (!ready) setup() else controller.start()
+                },contentAlignment=Alignment.Center) { ToggleTrack(s.userEnabled) }
         }
-        Detail(description(s))
-        if (!s.permissions.granted || s.reason in listOf(Reason.WINDOW,Reason.DISCONNECTED,Reason.TIMEOUT)) {
-            Button(onClick = setup) { Text("권한 복구") }
+        if ((!ready && s.userEnabled) || s.reason in listOf(Reason.WINDOW,Reason.DISCONNECTED,Reason.TIMEOUT))
+            Action("권한 확인",onClick=setup)
+        if (s.reason in listOf(Reason.POSITION,Reason.NO_CUTOUT))
+            Action("다시 측정") { if (s.active) controller.remeasure() else controller.start() }
+    }
+    val o = s.options
+    val position = if (s.calibration.idleTopPx >= 0) "직접 지정" else "자동"
+    Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            QuickTile(Glyph.TARGET,"크기·위치","${o.preset.title} · $position",click=calibrate)
+            TorchTile(s,controller,setup)
         }
-        if (s.reason == Reason.POSITION || s.reason == Reason.NO_CUTOUT) {
-            Button(onClick = { if (s.active) controller.remeasure() else controller.start() }) { Text("다시 측정") }
+        Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            QuickTile(Glyph.GRID,"빠른 설정","표시 옵션 · 알림창 타일") { options(Section.STATUS) }
+            QuickTile(Glyph.CHECK,"권한·진단","서비스와 배터리",badge={
+                if (ready) Tag("2 / 2 완료",Positive,MaterialTheme.colorScheme.tertiaryContainer)
+                else Tag("설정 필요",MaterialTheme.colorScheme.error,MaterialTheme.colorScheme.errorContainer)
+            },click=setup)
         }
     }
-    Column(Modifier.fillMaxWidth().background(Color.White, Panel)) {
-        MenuRow("크기와 위치", "추천 비율 복원과 모션 미리보기", calibrate)
-        HorizontalDivider(Modifier.padding(horizontal = 20.dp))
-        MenuRow("표시와 개인정보", "상태바, 잠금화면, 제스처와 앱별 숨김",options)
-        HorizontalDivider(Modifier.padding(horizontal = 20.dp))
-        MenuRow("빠른 설정에 추가", "알림창에서 바로 켜고 끄기", tile)
-        HorizontalDivider(Modifier.padding(horizontal = 20.dp))
-        MenuRow("권한과 배터리", if (s.permissions.granted) "필수 권한 2개 허용됨" else "설정 필요", setup)
-        HorizontalDivider(Modifier.padding(horizontal = 20.dp))
-        MenuRow("자가 진단", "카메라 영역과 권한 상태 확인",diagnostic)
+    Sheet(gap=2.dp,padding=10.dp) {
+        Shortcut(Glyph.CLOCK,"상태바 · 잠금화면",if (o.cleanStatus) "S 아일랜드 상태바" else "기본 상태바 사용") { options(Section.STATUS) }
+        val notice = if (!o.banners) "배너 꺼짐" else if (o.hideText) "내용 숨김" else "공개 알림 표시"
+        Shortcut(Glyph.BELL,"알림 · 미니 이벤트","$notice · ${o.noticeMs / 1000f}초") { options(Section.NOTICE) }
+        Shortcut(Glyph.LOCK,"개인정보 · 앱별 숨김","금융·인증 앱 자동 숨김") { options(Section.SECURITY) }
     }
-    if (s.phase==Phase.RUNNING) TorchPanel(s,controller)
-    Detail("${Build.MODEL}  ·  Android ${Build.VERSION.RELEASE}")
+    Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) { Detail("${Build.MODEL} · Android ${Build.VERSION.RELEASE}") }
 }
 
 @Composable
-private fun TorchPanel(s: IslandState, controller: IslandController) {
-    val context=LocalContext.current
-    fun hasCamera()=context.checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED
-    var allowed by remember { mutableStateOf(hasCamera()) }
-    var denied by remember { mutableStateOf(false) }
-    val request=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        allowed=granted
-        denied=!granted
+private fun Shortcut(icon: Glyph, title: String, hint: String, click: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(Inner).clickable(role=Role.Button,onClick=click)
+        .heightIn(min=56.dp).padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        IconLine(icon)
+        Column(Modifier.weight(1f)) {
+            Text(title,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
+            Detail(hint)
+        }
+        IconLine(Glyph.NEXT,Muted,16.dp)
+    }
+}
+
+@Composable
+private fun RowScope.QuickTile(icon: Glyph, title: String, hint: String, active: Boolean = false,
+                               badge: @Composable () -> Unit = { IconLine(Glyph.NEXT,Muted,16.dp) },click: () -> Unit) {
+    val color = if (active) Color.White else Ink
+    Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp))
+        .background(if (active) Blue else MaterialTheme.colorScheme.surface).clickable(role=Role.Button,onClick=click)
+        .padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min=25.dp),horizontalArrangement=Arrangement.SpaceBetween,
+            verticalAlignment=Alignment.CenterVertically) { IconLine(icon,color); badge() }
+        Column {
+            Text(title,color=color,fontSize=15.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold)
+            Text(hint,color=if (active) Color.White.copy(.86f) else Muted,fontSize=12.sp,lineHeight=17.sp)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.TorchTile(s: IslandState, controller: IslandController, setup: () -> Unit) {
+    val context = LocalContext.current
+    fun permitted() = context.checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED
+    var granted by remember { mutableStateOf(permitted()) }
+    var denied by rememberSaveable { mutableStateOf(false) }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted=it
+        denied=!it
+        if (it) controller.refreshTorchAccess()
+    }
+    LifecycleResumeEffect(controller) {
+        granted=permitted()
         if (granted) controller.refreshTorchAccess()
-    }
-    LifecycleResumeEffect(context) {
-        allowed=hasCamera()
-        if (allowed) controller.refreshTorchAccess()
         onPauseOrDispose { }
     }
-    Column(Modifier.fillMaxWidth().background(Color.White,Panel).padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(42.dp).background(Color.Black,RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center) {
-                TorchIcon(s.torch.on,28.dp)
-            }
-            Text("손전등",Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=19.sp)
-            if (allowed) Switch(s.torch.on,{ controller.setTorch(it) },enabled=s.torch.available,
-                modifier=Modifier.semanticsLabel("손전등 켜기 또는 끄기"))
-        }
-        if (!allowed) {
-            Detail("손전등을 직접 켜고 끄려면 카메라 권한이 필요해요. 사진을 촬영하지 않아요.")
-            OutlinedButton(onClick={
-                if (!denied) request.launch(Manifest.permission.CAMERA)
-                else context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    android.net.Uri.parse("package:${context.packageName}")))
-            }) { Text(if (denied) "앱 권한 설정 열기" else "손전등 제어 허용") }
-        } else {
-            Detail(if (!s.torch.available) "카메라를 사용하는 중에는 손전등이 잠시 비활성화될 수 있어요."
-                else "켜진 손전등 아이콘을 탭하면 끄고, 길게 누르면 제어 카드를 열어요.")
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text("빈 알약 길게 눌러 켜기",Modifier.weight(1f))
-                Switch(s.options.torchShortcut,{ controller.options(s.options.copy(torchShortcut=it,transparent=if (it) false else s.options.transparent)) },
-                    modifier=Modifier.semanticsLabel("빈 알약 손전등 단축 동작"))
-            }
-        }
+    val on=s.torch.on
+    val hint=when {
+        !s.permissions.granted -> "필수 권한 설정"
+        s.phase!=Phase.RUNNING -> "아일랜드를 먼저 켜세요"
+        !granted -> "카메라 권한 허용"
+        !s.torch.available -> "지금은 사용할 수 없어요"
+        on -> "탭해서 끄기"
+        else -> "탭해서 켜기"
     }
-}
-
-@Composable
-private fun MenuRow(title: String, detail: String, action: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = action).padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Detail(detail)
+    QuickTile(Glyph.SUN,"손전등",hint,active=on,badge={
+        if (on) Tag("켜짐",Blue,Color.White) else Tag("꺼짐",Muted,Fill)
+    }) {
+        when {
+            !s.permissions.granted -> setup()
+            s.phase!=Phase.RUNNING -> android.widget.Toast.makeText(context,hint,android.widget.Toast.LENGTH_SHORT).show()
+            !granted && denied -> context.openFirst(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                "package:${context.packageName}".toUri()))
+            !granted -> request.launch(Manifest.permission.CAMERA)
+            s.torch.available -> controller.setTorch(!on)
         }
-        Text("›", fontSize = 26.sp, color = Muted)
     }
 }

@@ -13,8 +13,11 @@ data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, v
         val b = target.box
         // Interpolate dimensions around the camera, including a symmetric spring overshoot.
         val w = mix(a.width,b.width).coerceIn(1,screen.width)
-        val h = (a.height+(b.height-a.height)*vertical).roundToInt().coerceIn(1,screen.height)
-        val y = (a.top+(b.top-a.top)*vertical).roundToInt()
+        // Never let a spring overshoot move a common top anchor, even when the
+        // compact height is clamped to the lens or the card touches the bottom.
+        val y = (a.top+(b.top-a.top)*vertical.coerceIn(0f,1f)).roundToInt().coerceIn(0,screen.height-1)
+        val minHeight = if (from.manualY || target.manualY) 1 else maxOf(1,lens.bottom-y)
+        val h = (a.height+(b.height-a.height)*vertical).roundToInt().coerceIn(minHeight,screen.height-y)
         val radius = (from.radius + (target.radius - from.radius) * fraction)
             .coerceIn(0f,min(w,h)/2f)
         val manual = if (from.manualY || target.manualY) y.coerceAtLeast(0) else -1
@@ -34,15 +37,15 @@ data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, v
             val gap = min(h.top,s.px(c.floatingTopGap))
             if (count == 0) return LiveLayout(base,s,start,end,h,gap)
             val reference = when {
-                torchOnly -> 116f
+                torchOnly -> 144f
                 !interactive -> eventWidth ?: 164f
                 split -> 128f
-                count == 1 -> 164f
+                count == 1 -> 176f
                 else -> 216f
             }
             val desired = if (eventWidth != null) s.points(eventWidth).toFloat() else
                 (end-start + (s.points(reference)-(end-start)).coerceAtLeast(0)*(c.wings/100f)) * scale * c.activeWidth/100f
-            val height = max(h.height,(s.points(PillBoundsCalculator.HEIGHT_PT) * scale * c.activeHeight/100f).roundToInt())
+            val height = max(h.height,(s.px(PillBoundsCalculator.HEIGHT_DP) * scale * c.activeHeight/100f).roundToInt())
             val body = PillBoundsCalculator.fit(s,h,gap,desired.roundToInt(),height,h.centerX+c.x,
                 PillBoundsCalculator.preferredTop(h,height,c.activeY),PillBoundsCalculator.compactRadius(height,c.round),c.activeTopPx)
             val w = body.box.width
@@ -51,7 +54,7 @@ data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, v
                 eventWidth != null && eventWidth >= 300 -> 116f
                 eventWidth != null -> 66f
                 split -> 36f
-                else -> 45f
+                else -> 54f
             }))
             val leftEdge = if (count == 1) min(start,x+wing) else start
             val rightEdge = if (count == 1) max(end,x+w-wing) else end

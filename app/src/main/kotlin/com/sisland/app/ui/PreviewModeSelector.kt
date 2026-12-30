@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,12 +44,12 @@ internal fun PreviewModeSelector(selectedMode: Preview, select: (Preview) -> Uni
     val holding=pointerPosition!=null
     val indicator by animateFloatAsState(pointerPosition ?: selectedMode.ordinal.toFloat(),
         spring(dampingRatio=.82f,stiffness=470f),label="미리보기 선택")
-    val surface=RoundedCornerShape(18.dp)
+    val surface=Inner
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val slotWidth=maxWidth/Preview.entries.size
-        Column(Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth().height(30.dp)) {
+        Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().offset(y=(-30).dp).height(30.dp)) {
                 androidx.compose.animation.AnimatedVisibility(holding,Modifier.graphicsLayer { translationX=indicator*slotWidth.toPx() }
                     .width(slotWidth).fillMaxHeight().clearAndSetSemantics {},
                     enter=fadeIn(tween(120))+scaleIn(tween(150),initialScale=.88f)+slideInVertically(tween(150)) { it/4 },
@@ -57,14 +58,14 @@ internal fun PreviewModeSelector(selectedMode: Preview, select: (Preview) -> Uni
                         AnimatedContent(titleMode,transitionSpec={
                             fadeIn(tween(105)) togetherWith fadeOut(tween(95))
                         },label="미리보기 제목") { mode ->
-                            Text(mode.label,Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFF274F77))
+                            Text(mode.label,Modifier.clip(RoundedCornerShape(10.dp)).background(Blue)
                                 .padding(horizontal=12.dp,vertical=4.dp),color=Color.White,
                                 fontSize=12.sp,fontWeight=FontWeight.SemiBold)
                         }
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(52.dp).clip(surface).background(Color(0xFFE9F0F8))
+            Box(Modifier.fillMaxWidth().height(48.dp).clip(surface).background(MaterialTheme.colorScheme.outlineVariant)
                 .pointerInput(view) {
                     awaitEachGesture {
                         val down=awaitFirstDown()
@@ -116,7 +117,7 @@ internal fun PreviewModeSelector(selectedMode: Preview, select: (Preview) -> Uni
                 }) {
                 Box(Modifier.width(slotWidth).fillMaxHeight()
                     .graphicsLayer { translationX=indicator*slotWidth.toPx() }
-                    .padding(4.dp).clip(RoundedCornerShape(14.dp)).background(Color.White))
+                    .padding(4.dp).clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.surface))
                 Row(Modifier.fillMaxSize().selectableGroup()) {
                     Preview.entries.forEach { mode ->
                         val highlighted=mode==(if (holding) titleMode else selectedMode)
@@ -134,7 +135,7 @@ internal fun PreviewModeSelector(selectedMode: Preview, select: (Preview) -> Uni
                                 } else false
                             }
                             .focusable(),contentAlignment=Alignment.Center) {
-                            Text(mode.label,color=if (highlighted) Color(0xFF254E79) else Muted,
+                            Text(mode.label,color=if (highlighted) Ink else Muted,
                                 fontWeight=if (highlighted) FontWeight.Bold else FontWeight.Medium,fontSize=14.sp)
                         }
                     }

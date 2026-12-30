@@ -92,9 +92,9 @@ object PillBoundsCalculator {
         return Pill(Box(left,y,left+w,y+h),r,manualTop>=0)
     }
 
-    // Use the display width for visual proportions and the measured lens for safety.
-    const val IDLE_WIDTH_PT = 96f
-    const val HEIGHT_PT = 34f
+    // Size the resting capsule in dp. The lens and the display constrain extreme zoom levels.
+    const val IDLE_WIDTH_DP = 126
+    const val HEIGHT_DP = 37
     fun compactRadius(height: Int, percent: Int): Float = height * .5f * percent.coerceIn(0,100) / 100f
 
     // The measured lens is the anchor. fit() applies the user's minimum gap and display limits.
@@ -108,9 +108,9 @@ object PillBoundsCalculator {
         val c = calibration.safe()
         val cx = h.centerX+c.x
         val available = 2f*min(cx,s.width-cx)
-        val w = (s.points(IDLE_WIDTH_PT) * scale * c.width/100f).roundToInt()
+        val w = (s.px(IDLE_WIDTH_DP) * scale * c.width/100f).roundToInt()
             .coerceAtMost(max(h.width,available.roundToInt()))
-        val height = max(h.height,(s.points(HEIGHT_PT) * scale * c.height/100f).roundToInt())
+        val height = max(h.height,(s.px(HEIGHT_DP) * scale * c.height/100f).roundToInt())
         return fit(s,h,s.px(c.floatingTopGap),w,height,cx,
             preferredTop(h,height,c.y),compactRadius(height,c.round),c.idleTopPx)
     }

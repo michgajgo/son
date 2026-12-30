@@ -78,17 +78,25 @@ internal fun DrawScope.drawIsland(frame: Frame,window: Bounds,cache: android.gra
     bridge(frame.opposite)
 }
 
+internal val LocalLeaving = compositionLocalOf { false }
+
 @Composable
 internal fun Stagger(wait: Long,content: @Composable RowScope.() -> Unit) {
-    val phase = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { delay(wait+24); phase.animateTo(1f,spring(.82f,235f)) }
+    val leaving = LocalLeaving.current
+    val phase = remember { Animatable(if (leaving) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!leaving) {
+            delay(wait)
+            phase.animateTo(1f,spring(.77f,390f))
+        }
+    }
     Row(Modifier.graphicsLayer {
         alpha = phase.value.coerceIn(0f,1f)
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             val blur = (1f-alpha)*3.2.dp.toPx()
             renderEffect = if (blur > .6f) BlurEffect(blur,blur) else null
         }
-        scaleX = .85f+phase.value*.15f
+        scaleX = .88f+phase.value*.12f
         scaleY = scaleX
     },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp),content=content)
 }
@@ -98,6 +106,7 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                           squish: (Float,Float) -> Unit, opacity: () -> Float) {
     val view = LocalView.current
     val current by rememberUpdatedState(scene)
+    val latest by rememberUpdatedState(actions)
     val origin by rememberUpdatedState(window)
     var pressed by remember { mutableStateOf<String?>(null) }
     var drag by remember { mutableFloatStateOf(0f) }
@@ -107,35 +116,35 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
     val stretch by animateFloatAsState(if (pressingMain) drag else 0f,spring(.75f,430f),label="알약 당김")
     SideEffect { squish(pressScale,stretch) }
     val keepLight=scene.pulse?.type==Mini.TORCH_ON
-    val fade by animateFloatAsState(if (scene.pulseClosing && !keepLight) 0f else 1f,tween(100),label="알림 닫기")
+    val fade by animateFloatAsState(if (scene.pulseClosing && !keepLight) 0f else 1f,spring(.86f,460f),label="알림 닫기")
     val drop = remember(scene.pulse) { Animatable(if (scene.pulse!=null && !scene.pulseExpanded && !scene.torchBanner) 0f else 1f) }
-    LaunchedEffect(drop) { drop.animateTo(1f,spring(.80f,210f)) }
+    LaunchedEffect(drop) { drop.animateTo(1f,spring(.75f,360f)) }
     val ids = scene.items.map { it.key }
     var dismiss by remember(ids,scene.expanded?.key,scene.pulse,scene.touch) { mutableStateOf<Pair<String,Float>?>(null) }
     val exit = remember(ids,scene.expanded?.key,scene.pulse,scene.touch) { Animatable(0f) }
     var releaseOffset by remember { mutableFloatStateOf(0f) }
     var bannerDirection by remember(scene.pulse) { mutableFloatStateOf(0f) }
     val bannerShift by animateFloatAsState(if (scene.pulseClosing) bannerDirection else 0f,
-        tween(110,easing=FastOutSlowInEasing),label="알림 밀기")
+        spring(.86f,460f),label="알림 밀기")
     val slide = remember { Animatable(0f) }
     var nextSlide by remember { mutableStateOf<Pair<String,Float>?>(null) }
     LaunchedEffect(scene.expanded?.key) {
         val entry=nextSlide
         nextSlide=null
         slide.snapTo(if (entry!=null && scene.expanded?.key==entry.first) -entry.second else 0f)
-        slide.animateTo(0f,spring(.82f,210f))
+        slide.animateTo(0f,spring(.75f,360f))
     }
     LaunchedEffect(dismiss,exit) {
         val (key,direction) = dismiss ?: return@LaunchedEffect
-        exit.animateTo(1f,tween(165,easing=FastOutSlowInEasing))
+        exit.animateTo(1f,spring(.86f,460f,visibilityThreshold=.04f))
         val active = current
         if (!active.touch || active.pulse!=null) return@LaunchedEffect
         val next=if (active.expanded?.key==key) adjacentPage(active.pages,key,direction) else null
         if (next!=null) {
             nextSlide=next to direction
-            actions.expand(next)
+            latest.expand(next)
         } else if (active.expanded?.key==key || active.items.any { it.key==key }) {
-            actions.hide(key)
+            latest.hide(key)
         }
         // Keep the outgoing layer invisible until the queue has published its replacement.
         withFrameNanos { }
@@ -153,7 +162,7 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                 if (item==null && pulse==null && !active.idleTorch) return@awaitEachGesture
                 if (down.isConsumed || dismiss != null) return@awaitEachGesture
                 val id = item?.key ?: "pulse"
-                if (pulse!=null) actions.event(pulse,PulseAction.DOWN)
+                if (pulse!=null) latest.event(pulse,PulseAction.DOWN)
                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 pressed = id
                 try {
@@ -183,9 +192,9 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                     fun expandItem() {
                         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                         when {
-                            active.idleTorch -> actions.perform(TorchState.KEY,Control.OPEN,0)
-                            pulse!=null -> actions.event(pulse,PulseAction.EXPAND)
-                            else -> actions.expand(id)
+                            active.idleTorch -> latest.perform(TorchState.KEY,Control.OPEN,0)
+                            pulse!=null -> latest.event(pulse,PulseAction.EXPAND)
+                            else -> latest.expand(id)
                         }
                     }
                     val expandable = !active.card && (pulse==null || pulse.notice!=null || pulse.type==Mini.TORCH_ON)
@@ -202,27 +211,27 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                             releaseOffset=drag
                             if (pulse!=null) {
                                 bannerDirection=direction
-                                actions.event(pulse,PulseAction.DISMISS)
+                                latest.event(pulse,PulseAction.DISMISS)
                             } else dismiss = id to direction
                         }
                         IslandGesture.UP -> when {
-                            pulse!=null -> actions.event(pulse,PulseAction.DISMISS)
-                            active.card -> actions.expand(null)
+                            pulse!=null -> latest.event(pulse,PulseAction.DISMISS)
+                            active.card -> latest.expand(null)
                             else -> Unit
                         }
                         IslandGesture.DOWN -> if (expandable) expandItem()
                         IslandGesture.TAP -> when {
-                            pulse!=null && active.pulseExpanded -> actions.event(pulse,PulseAction.DISMISS)
-                            pulse!=null -> actions.event(pulse,PulseAction.OPEN)
-                            active.card -> actions.expand(null)
-                            else -> actions.perform(id,Control.OPEN,0)
+                            pulse!=null && active.pulseExpanded -> latest.event(pulse,PulseAction.DISMISS)
+                            pulse!=null -> latest.event(pulse,PulseAction.OPEN)
+                            active.card -> latest.expand(null)
+                            else -> latest.perform(id,Control.OPEN,0)
                         }
                         IslandGesture.CANCEL -> Unit
                     }
                 } finally {
                     pressed=null
                     drag=0f
-                    if (pulse!=null) actions.event(pulse,PulseAction.UP)
+                    if (pulse!=null) latest.event(pulse,PulseAction.UP)
                 }
             }
         } finally { pressed=null; drag=0f }
@@ -233,8 +242,14 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
         // Keep the user's screen density for gesture thresholds and the resizable full card.
         val full = scene.pulseExpanded || scene.expanded?.cardStyle() == CardStyle.FULL
         val grid = scene.morph.layout.screen.width / 393f
-        val iconScale = min(1f,target.main.box.height/(grid*PillBoundsCalculator.HEIGHT_PT))
-        val density = if (full) LocalDensity.current else Density((grid*iconScale).coerceAtLeast(.5f))
+        val iconScale = min(1f,target.main.box.height/(grid*PillBoundsCalculator.HEIGHT_DP))
+        val system = LocalDensity.current
+        val density = if (full) {
+            // At the smallest height/width presets keep room for the complete transport row.
+            val units = minOf(system.density, target.main.box.width/260f,
+                (target.main.box.height-scene.morph.header)/92f).coerceAtLeast(.5f)
+            Density(units, system.fontScale.coerceAtMost(if (target.main.box.height/units < 145f) 1f else 1.2f))
+        } else Density((grid*iconScale).coerceAtLeast(.5f))
         @Composable fun Slot(index: Int, bounds: Bounds, id: String?, content: @Composable () -> Unit) {
             val selected = id != null && id == pressed
             val bounce by animateFloatAsState(if (selected) .96f else 1f,spring(.7f,420f),label="누르기")
@@ -272,9 +287,9 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                                 (direction*progress+if (page) slide.value else 0f)*travel
                             translationY = b.centerY-window.top-bounds.height/2f+(arrival-1f)*bounds.height*.44f
                             val ratio = min(b.width.toFloat()/bounds.width,b.height.toFloat()/bounds.height)
-                            val factor = if (index == 0) ratio.coerceIn(.84f,1.02f) else ratio.coerceIn(0f,1.03f)
+                            val factor = ratio.coerceIn(0f,1.03f)
                             val pop = if (scene.pulse == null) 1f else 1f+.06f*sin(PI.toFloat()*arrival)
-                            scaleX = factor*bounce*(.85f+.15f*alpha)*pop
+                            scaleX = factor*bounce*(.88f+.12f*alpha)*pop
                             scaleY = scaleX
                             if (index==0 && (scene.torchBanner || scene.torchCompact)) {
                                 // Anchor the illuminated lens to the moving left cap throughout contraction.
@@ -290,22 +305,25 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
         val notice = scene.pulse?.notice
         val primary = if (scene.pulse!=null) "pulse" else expanded?.key ?: if (body.size > 1) dismiss?.first ?: pressed ?: body.first().key
             else body.firstOrNull()?.key
-        Slot(0,target.main.box,primary) {
-            if (scene.torchBanner || scene.torchCompact) {
-                TorchContent(scene.torchCompact || (keepLight && scene.torch.on),scene.torch,
-                    scene.pulse?.caption,scene.pulseClosing)
-                return@Slot
-            }
-            key(expanded?.key,scene.pulse,body.map { it.key to it.face }) {
-                when {
-                    expanded!=null -> ExpandedCard(expanded,scene.morph.header,actions)
-                    scene.pulseExpanded && scene.pulse!=null && notice!=null -> NoticeCard(notice,scene.morph.header,
-                        open={ actions.event(scene.pulse,PulseAction.OPEN) },
-                        close={ actions.event(scene.pulse,PulseAction.DISMISS) })
-                    scene.pulse!=null -> MiniEvent(scene.pulse,scene.morph.layout)
-                    body.isNotEmpty() -> IslandContent(body,scene.morph.layout,scene.spectrum)
-                    scene.locked -> Box(Modifier.fillMaxSize().padding(start=10.dp),contentAlignment=Alignment.CenterStart) {
-                        LockMark(false)
+        val radius = with(density) { target.main.radius.toDp() }
+        CompositionLocalProvider(LocalIslandRadius provides radius) {
+            Slot(0,target.main.box,primary) {
+                if (scene.torchBanner || scene.torchCompact) {
+                    TorchContent(scene.torchCompact || (keepLight && scene.torch.on),scene.torch,
+                        scene.pulse?.caption,scene.pulseClosing)
+                    return@Slot
+                }
+                key(expanded?.key,scene.pulse,body.map { it.key to it.face }) {
+                    when {
+                        expanded!=null -> ExpandedCard(expanded,scene.morph.header,actions,scene.spectrum)
+                        scene.pulseExpanded && scene.pulse!=null && notice!=null -> NoticeCard(notice,scene.morph.header,
+                            open={ latest.event(scene.pulse,PulseAction.OPEN) },
+                            close={ latest.event(scene.pulse,PulseAction.DISMISS) })
+                        scene.pulse!=null -> MiniEvent(scene.pulse,scene.morph.layout)
+                        body.isNotEmpty() -> IslandContent(body,scene.morph.layout,scene.spectrum)
+                        scene.locked -> Box(Modifier.fillMaxSize().padding(start=10.dp),contentAlignment=Alignment.CenterStart) {
+                            LockMark(false)
+                        }
                     }
                 }
             }
@@ -353,7 +371,7 @@ internal fun AppHandoff(scene: Scene, window: Bounds) {
         // An immediate trip back retargets the same animation without snapping to an endpoint.
         if (sprite?.key!=item.key) distance.snapTo(if (enteringApp) 0f else 1f)
         sprite=item
-        distance.animateTo(if (enteringApp) 1f else 0f,spring(.84f,172f))
+        distance.animateTo(if (enteringApp) 1f else 0f,spring(.77f,390f))
         sprite=null
     }
     SideEffect { previous=scene }

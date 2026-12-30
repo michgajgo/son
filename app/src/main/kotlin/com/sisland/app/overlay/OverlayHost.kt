@@ -9,14 +9,7 @@ import android.view.HapticFeedbackConstants
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams as Params
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.layout.Box as Container
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.asComposePath
-import androidx.compose.ui.graphics.drawscope.clipPath
 import com.sisland.app.state.*
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.ViewCompat
@@ -26,8 +19,6 @@ import com.sisland.app.DeviceGate
 import com.sisland.app.activity.*
 import com.sisland.app.geometry.*
 import com.sisland.app.service.IslandAccessibilityService
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private class WindowOwner : LifecycleOwner, SavedStateRegistryOwner {
     override val lifecycle = LifecycleRegistry(this)
@@ -40,23 +31,6 @@ private class WindowOwner : LifecycleOwner, SavedStateRegistryOwner {
     fun destroy() { lifecycle.currentState = Lifecycle.State.DESTROYED }
 }
 
-internal data class Scene(
-    val morph: Morph, val items: List<LiveItem>, val expanded: LiveItem?, val pulse: Pulse?,
-    val sensitivity: Int, val secure: Boolean, val passive: Boolean, val spectrum: Boolean,
-    val barHeight: Int, val statusInset: Int, val options: Options, val locked: Boolean, val previewing: Boolean,
-    val pulseExpanded: Boolean, val pulseClosing: Boolean, val surfaceBounds: Box, val inApp: Set<String>,
-    val torch: TorchState, val pages: List<String>, val noticeApps: List<String>, val shortcutEnabled: Boolean
-) {
-    val idleTorch = shortcutEnabled && items.isEmpty() && pulse==null && !options.transparent && !passive
-    val touch = acceptsTouch(passive,items.isNotEmpty(),pulse) || idleTorch
-    val card = expanded != null || pulseExpanded
-    val torchBanner = pulse?.type == Mini.TORCH_ON || pulse?.type == Mini.TORCH_OFF
-    val torchCompact = !card && items.singleOrNull()?.face==Face.TORCH
-    val showPill = previewing || !options.transparent || items.isNotEmpty() || pulse!=null
-    val wide = card || morph.target.main.box.let {
-        it.left < morph.layout.screen.points(65f) || it.right > morph.layout.screen.points(316f)
-    }
-}
 enum class PulseAction { DOWN, UP, OPEN, EXPAND, DISMISS }
 class Interactions(val perform: (String,Control,Long) -> Boolean, val expand: (String?) -> Unit,
                    val hide: (String) -> Unit, val event: (Pulse,PulseAction) -> Unit = { _,_ -> })
@@ -71,10 +45,6 @@ class OverlayHost(private val service: IslandAccessibilityService) {
     private var viewport by mutableStateOf<Box?>(null)
     private var verification: Runnable? = null
     private var resizing = false
-    private val outline = android.graphics.Path()
-    private val preview = LiveItem("preview",Kind.MEDIA,0,face=Face.MUSIC,
-        track=Track("음악 미리보기",true,null,222000,84000),
-        controls=setOf(Control.PREVIOUS,Control.PAUSE,Control.NEXT,Control.OPEN))
     val attached get() = view?.isAttachedToWindow == true
 
     @Suppress("DEPRECATION")
@@ -99,30 +69,9 @@ class OverlayHost(private val service: IslandAccessibilityService) {
     fun show(base: Pill, measurement: Measurement, state: IslandState, insetsChanged: () -> Unit,
              misplaced: () -> Unit, actions: Interactions, inApp: Set<String>, noticeApps: List<String>) {
         if (!DeviceGate.supported()) return remove()
-        val queue = when {
-            state.preview == Preview.IDLE -> ActivityQueue()
-            state.preview != null -> ActivityQueue(listOf(preview),
-                expanded=preview.key.takeIf { state.preview == Preview.EXPANDED })
-            else -> state.queue
-        }
-        val expanded = queue.ordered.firstOrNull { !state.keyguard && it.key == queue.expanded && it.key !in inApp }
-        val passive = state.keyguard || state.preview != null
-        val pulse = state.pulse?.takeIf { state.preview == null && expanded == null && (!state.keyguard || it.type.lockSafe) }
-        val items = if (pulse == null) queue.presented(state.keyguard,inApp) else emptyList()
-        val strip = Build.VERSION.SDK_INT >= 33 && state.userEnabled && state.options.useStatusStrip(state.keyguard)
-        val noticeCard = pulse?.notice!=null && state.pulseExpanded
-        val morph = Morph.make(base,measurement,items.size,expanded!=null || noticeCard,pulse!=null,
-            state.options.copy(cleanStatus=strip),state.calibration,
-            expanded?.cardStyle() ?: CardStyle.FULL,pulse?.type,torchOnly=items.singleOrNull()?.face==Face.TORCH)
-        val bar = if (strip) maxOf(measurement.statusHeight,measurement.statusInset) else 0
-        val next = Scene(morph,items,expanded,pulse,state.options.sensitivity,state.options.secureCapture,
-            passive || (pulse!=null && state.pulseClosing),state.options.spectrum && !passive,bar,measurement.statusInset,state.options,
-            state.keyguard,state.preview!=null,noticeCard,pulse!=null && state.pulseClosing,
-            measurement.viewport(state.calibration).union(morph.target.bounds),inApp,
-            state.torch,
-            if (expanded!=null && !passive) queue.pages(false,inApp).map { it.key } else emptyList(),
-            if (strip && !passive) noticeApps else emptyList(),
-            state.options.torchShortcut && state.torch.available && service.checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED)
+        val next = buildScene(base, measurement, state, inApp = inApp, noticeApps = noticeApps,
+            cameraAllowed = service.checkSelfPermission(android.Manifest.permission.CAMERA) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED)
         if (scene == next && attached) return
         val before = scene
         if (before != null && (before.morph.layout.screen != measurement.screen ||
@@ -172,102 +121,25 @@ class OverlayHost(private val service: IslandAccessibilityService) {
         }
         root.setContent {
             val current = scene ?: return@setContent
-            val layout = current.morph
             val window = viewport ?: return@setContent
-            var expandedScene by remember { mutableStateOf(current.takeIf { it.expanded != null }) }
-            val leaving = expandedScene?.takeIf { current.expanded == null && !current.locked && it.previewing == current.previewing }
-            SideEffect { if (current.expanded != null) expandedScene = current }
-            // Set the first content frame before LaunchedEffect runs, including a quick reversal.
-            var progress by remember(layout,current.previewing,current.locked) {
-                mutableFloatStateOf(if (drawn == layout.target || (current.previewing && leaving == null &&
-                    expandedScene?.expanded?.key == current.expanded?.key)) 1f else 0f)
-            }
-            val inactive = remember { Interactions({ _,_,_ -> false }, {}, {}) }
-            var previousMode by remember { mutableStateOf(current.expanded?.key to current.items.size) }
-            var previousBanner by remember { mutableStateOf(current.torchBanner) }
-            LaunchedEffect(layout,current.previewing,current.locked,current.surfaceBounds) {
-                val from = drawn ?: return@LaunchedEffect
-                resizing = from != layout.target
-                verification?.let { root.removeCallbacks(it) }
-                try {
-                    val motion = when {
-                        leaving != null || from.main.box.height > layout.target.main.box.height ||
-                            (from.main.box.width > layout.target.main.box.width && layout.target.bubble == null) -> IslandMotion.CLOSE
-                        current.wide -> IslandMotion.OPEN
-                        else -> IslandMotion.COMPACT
-                    }
-                    if (leaving == null && current.expanded == null) expandedScene = null
-                    val mode = current.expanded?.key to current.items.size
-                    val changingMode = previousMode != mode
-                    previousMode = mode
-                    val torchTransition = current.options.referenceEvents && !current.card &&
-                        (current.torchBanner || (previousBanner && current.torchCompact))
-                    previousBanner=current.torchBanner
-                    if (resizing && (!current.previewing || changingMode)) {
-                        // Keep the surface at display (0,0) across detach, expand and collapse.
-                        // The output and input paths share the same interpolated geometry.
-                        val sweep = current.surfaceBounds.union(window)
-                        update(root,sweep,from)
-                        progress = 0f
-                        val spec = if (torchTransition) tween<Float>(
-                            if (current.torchCompact) 460 else 400,easing=CubicBezierEasing(.2f,.6f,.28f,1f))
-                            else spring<Float>(motion.damping,motion.stiffness,visibilityThreshold=.002f)
-                        // One spring drives the outline, clipping, content and touch region.
-                        Animatable(0f).animateTo(1f,spec) {
-                            if (view === root && scene?.morph == layout) {
-                                progress = value
-                                if (leaving != null && IslandMotion.exitAlpha(value) == 0f) expandedScene = null
-                                val frame = layout.at(from,value)
-                                if (drawn != frame) update(root,sweep,frame)
-                            }
-                        }
-                    }
-                    if (view === root && scene?.morph == layout) {
-                        progress = 1f
-                        if (current.expanded == null) expandedScene = null
-                        update(root,current.surfaceBounds,layout.target)
-                        verify(root,layout.target,misplaced)
-                    }
-                } catch (c: kotlinx.coroutines.CancellationException) { throw c }
-                catch (_: RuntimeException) { if (view === root) misplaced() }
-                finally { if (view === root) resizing = false }
-            }
-            var pressure by remember { mutableFloatStateOf(1f) }
-            var pull by remember { mutableFloatStateOf(0f) }
-            Container(Modifier.fillMaxSize()) {
-                if (Build.VERSION.SDK_INT >= 33 && current.barHeight > 0) {
-                    StatusBarOverlay(service,current.morph.layout.screen,current.barHeight,current.statusInset,
-                        current.morph.layout.lens,current.options,current.noticeApps) {
-                        if (current.showPill) drawn ?: first else null
-                    }
+            if (Build.VERSION.SDK_INT >= 33 && current.barHeight > 0) {
+                StatusBarOverlay(service,current.morph.layout.screen,current.barHeight,current.statusInset,
+                    current.morph.layout.lens,current.options,current.noticeApps) {
+                    if (current.showPill) drawn ?: first else null
                 }
-                Container(Modifier.fillMaxSize().drawWithContent {
-                    if (!current.showPill) return@drawWithContent
-                    val frame = drawn ?: first
-                    val b = frame.main.box
-                    val grid = layout.layout
-                    val pressedY=(b.centerY-b.height*pressure/2f).roundToInt().coerceAtLeast(0)
-                    val deformed = if (pressure==1f && pull==0f) frame else frame.copy(main=PillBoundsCalculator.fit(
-                        grid.screen,grid.lens,grid.minTop,(b.width*pressure+abs(pull)*.9f).roundToInt(),
-                        (b.height*pressure).roundToInt(),b.centerX+pull*.45f,pressedY,
-                        frame.main.radius*pressure,if (frame.main.manualY) pressedY else -1))
-                    drawIsland(deformed,window,outline)
-                    clipPath(outline.asComposePath()) { this@drawWithContent.drawContent() }
-                }) {
-                    MorphContent(leaving?.copy(passive=true) ?: current,window,{ drawn ?: first },
-                        if (leaving == null) actions else inactive,{ scale,drag -> pressure=scale; pull=drag }) {
-                        val frame = drawn ?: first
-                        val ratio = frame.main.box.height.toFloat()/layout.target.main.box.height
-                        when {
-                            leaving != null -> IslandMotion.exitAlpha(progress)
-                            current.card -> IslandMotion.enterAlpha(progress)
-                            ratio > 1.1f -> ((1.9f-ratio)/.8f).coerceIn(0f,1f)
-                            else -> 1f
-                        }
-                    }
-                }
-                AppHandoff(current,window)
             }
+            IslandRenderer(current, window, actions, onError = { misplaced() }, onBusy = { busy ->
+                if (view === root) {
+                    resizing = busy
+                    if (busy) verification?.let { root.removeCallbacks(it) }
+                }
+            }) { frame, settled ->
+                if (view === root && scene?.morph == current.morph) {
+                    update(root, if (settled) current.surfaceBounds else current.surfaceBounds.union(window), frame)
+                    if (settled) verify(root, frame, misplaced)
+                }
+            }
+            AppHandoff(current,window)
         }
         var lastCutout: List<android.graphics.Rect>? = null
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
