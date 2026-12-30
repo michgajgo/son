@@ -27,6 +27,7 @@ class LiveHub(
         "com.android.incallui", "com.android.phone", "com.google.android.dialer", "com.android.server.telecom")
     private val shelf = NoticeShelf()
     fun noticeApps(locked: Boolean) = shelf.icons(preferences(),locked)
+    fun notificationSources() = shelf.recent(preferences(),4)
     private val notificationKeys = mutableMapOf<String,String>()
     private val pending = mutableMapOf<String,Map<Control,PendingIntent>>()
     private val packages = mutableMapOf<String,String>()
@@ -43,7 +44,8 @@ class LiveHub(
         val banner=pendingBanner
         pendingBanner=null
         if (!life.closed) publish(queue)
-        if (!life.closed && banner!=null && !preferences().blocked(banner.notice?.pkg.orEmpty())) mini(banner)
+        if (!life.closed && banner!=null && preferences().banners &&
+            !preferences().blocked(banner.notice?.pkg.orEmpty())) mini(banner)
     }
     private val music = MusicSessions(source, ComponentName(source, IslandNotificationListener::class.java),
         life, disconnected) { update("music", it) }
@@ -80,7 +82,7 @@ class LiveHub(
     fun removed(key: String) {
         if (life.closed) return
         if (pendingBanner?.notice?.key==key) pendingBanner=null
-        if (shelf.update(key,null,preferences())) schedule()
+        if (shelf.remove(key)) schedule()
         removeActivity(key)
     }
     private fun removeActivity(key: String) {
@@ -109,19 +111,26 @@ class LiveHub(
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) {
             removed(sbn.key); return
         }
-        if (pendingBanner?.notice?.key==sbn.key) pendingBanner=null
         val ordinary = !clock && !phone && !sbn.isOngoing && n.visibility != Notification.VISIBILITY_SECRET &&
             n.category !in setOf(Notification.CATEGORY_SERVICE,Notification.CATEGORY_TRANSPORT,Notification.CATEGORY_SYSTEM)
         val showBadge=ordinary && !n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) &&
             n.extras.getInt(Notification.EXTRA_PROGRESS_MAX,0)<=0
-        if (shelf.update(sbn.key,pkg.takeIf { showBadge },preferences())) schedule()
+        val receipt = if (showBadge) {
+            val eventTime=n.`when`.takeIf { it>0 } ?: sbn.postTime
+            shelf.post(sbn.key,NoticeSource(pkg,n.channelId),eventTime,
+                n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0,preferences())
+        } else {
+            if (pendingBanner?.notice?.key==sbn.key) pendingBanner=null
+            NoticeChange(shelf.remove(sbn.key),false)
+        }
+        if (receipt.changed) schedule()
         val id = notificationKeys.getOrPut(sbn.key) { "n${++nextId}" }
         if (id in queue.hidden) return
         pending.remove(id)
         val item = runCatching { when {
             clock -> clockItem(sbn,id)
             phone -> callItem(sbn,id)
-            else -> other(sbn,id)
+            else -> other(sbn,id,receipt.newArrival)
         } }.getOrNull()
         if (item == null || !ActivityPolicy.allows(pkg,item.face)) { removeActivity(sbn.key); return }
         val actions = pending[id].orEmpty().toMutableMap()
@@ -150,7 +159,7 @@ class LiveHub(
         if (item.face == Face.INCOMING && old?.face != Face.INCOMING) queue = queue.expand(id)
     }
 
-    private fun other(sbn: StatusBarNotification, id: String): LiveItem? {
+    private fun other(sbn: StatusBarNotification, id: String, newArrival: Boolean): LiveItem? {
         val n = sbn.notification
         val pkg = sbn.packageName
         val e = n.extras
@@ -232,10 +241,8 @@ class LiveHub(
             return LiveItem(id,Kind.PROGRESS,now,face = Face.PROGRESS,distance = distance,navigation = navigation,
                 percent = if (indefinite) null else Privacy.progress(value,max),richProgress = rich)
         }
-        if (!bootstrapping && options.banners && id !in packages && !sbn.isOngoing &&
-            n.category !in setOf(Notification.CATEGORY_SERVICE,Notification.CATEGORY_TRANSPORT,Notification.CATEGORY_SYSTEM) &&
-            System.currentTimeMillis() - sbn.postTime < 5000 &&
-            n.visibility != Notification.VISIBILITY_SECRET) {
+        if (!bootstrapping && options.banners && newArrival && id !in packages &&
+            System.currentTimeMillis() - sbn.postTime in 0L..4999L) {
             val (title,body) = Privacy.publicNotice(options.hideText,n.visibility == Notification.VISIBILITY_PUBLIC) {
                 fun text(field: String) = e.getCharSequence(field)?.take(512)?.toString().orEmpty()
                 text(Notification.EXTRA_TITLE) to text(Notification.EXTRA_BIG_TEXT).ifBlank { text(Notification.EXTRA_TEXT) }
@@ -243,8 +250,7 @@ class LiveHub(
             val app = runCatching { source.packageManager.run {
                 getApplicationLabel(getApplicationInfo(pkg,0)).toString().take(32)
             } }.getOrDefault("새 알림")
-            pendingBanner=Pulse(Mini.NOTICE,title.takeUnless { it==app || it=="진행 중" }.orEmpty(),
-                notice=Notice(sbn.key,pkg,app,title,body))
+            pendingBanner=Pulse(Mini.NOTICE,"",notice=Notice(sbn.key,pkg,app,title,body))
             schedule()
         }
         return null

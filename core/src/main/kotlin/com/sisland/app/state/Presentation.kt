@@ -32,13 +32,14 @@ fun statusTime(hour: Int, minute: Int, clock24: Boolean): String {
 
 val Mini.widthPoints: Float get() = when (this) {
     Mini.CHARGE, Mini.LOW -> 358f
-    Mini.TORCH_ON,Mini.TORCH_OFF -> 210f
-    Mini.SILENT, Mini.VIBRATE, Mini.SOUND -> 212f
+    Mini.TORCH_ON,Mini.TORCH_OFF -> 178f
+    Mini.NOTICE -> 172f
+    Mini.SILENT, Mini.VIBRATE, Mini.SOUND -> 176f
     Mini.HEADSET, Mini.RECORD, Mini.SCREEN, Mini.HOTSPOT -> 184f
     Mini.UNLOCK -> 166f
     Mini.UNLOCK_CHECK -> 126f
     Mini.SAVED -> 355f
-    else -> 208f
+    else -> 184f
 }
 
 val Mini.lockSafe: Boolean get() = this in setOf(Mini.CHARGE,Mini.LOW,Mini.SILENT,

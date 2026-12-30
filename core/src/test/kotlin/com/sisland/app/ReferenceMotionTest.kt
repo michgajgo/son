@@ -44,13 +44,13 @@ class ReferenceMotionTest {
     }
 
     @Test fun scalesCompactAndWingsOnOnePointGrid() {
-        assertEquals(414,base.box.width)
-        assertEquals(114,base.box.height)
-        assertEquals(57f,base.radius,0f)
+        assertEquals(288,base.box.width)
+        assertEquals(102,base.box.height)
+        assertEquals(44.88f,base.radius,.001f)
         val single = shape(1).layout
-        assertEquals(552,single.target.box.width)
-        assertEquals(157,single.gapStart-single.target.box.left)
-        assertEquals(157,single.target.box.right-single.gapEnd)
+        assertEquals(492,single.target.box.width)
+        assertEquals(135,single.gapStart-single.target.box.left)
+        assertEquals(135,single.target.box.right-single.gapEnd)
         for (dpi in listOf(320,420,560,640)) {
             val other = m.copy(screen=s.copy(density=dpi))
             assertEquals(base,PillBoundsCalculator.calculate(other,Calibration()))
@@ -75,8 +75,8 @@ class ReferenceMotionTest {
         assertNotNull(triple.opposite)
         assertTrue(triple.bounds.left >= s.points(58f))
         assertTrue(triple.bounds.right <= s.points(317f))
-        assertEquals(114,triple.bubble!!.width)
-        assertEquals(114,triple.opposite!!.height)
+        assertEquals(102,triple.bubble!!.width)
+        assertEquals(102,triple.opposite!!.height)
         assertTrue(m.statusHeight >= base.box.bottom)
     }
 

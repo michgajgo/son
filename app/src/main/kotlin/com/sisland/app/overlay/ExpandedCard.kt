@@ -58,7 +58,7 @@ internal fun NoticeIcon(notice: Notice, diameter: Dp) {
 }
 
 @Composable
-internal fun NoticeCard(notice: Notice, header: Int, close: () -> Unit) {
+internal fun NoticeCard(notice: Notice, header: Int, open: () -> Unit, close: () -> Unit) {
     val inset = with(LocalDensity.current) { header.toDp() }
     Row(Modifier.fillMaxSize().padding(top=inset,start=20.dp,end=12.dp,bottom=10.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -70,7 +70,8 @@ internal fun NoticeCard(notice: Notice, header: Int, close: () -> Unit) {
             if (notice.body.isNotBlank()) Text(notice.body,color=Color.White,fontSize=14.sp,lineHeight=19.sp,
                 maxLines=2,overflow=TextOverflow.Ellipsis)
         }
-        ActionIcon(null,40.dp,Color(0xFF333336),close)
+        ActionIcon(Control.OPEN,36.dp,fill=statusPlate,click=open)
+        ActionIcon(null,36.dp,fill=statusPlate,click=close)
     }
 }
 
@@ -90,7 +91,7 @@ internal fun ExpandedCard(item: LiveItem,header: Int,actions: Interactions) {
             Column(Modifier.fillMaxSize().padding(start=23.dp,end=23.dp,top=inset,bottom=12.dp),
                 verticalArrangement=Arrangement.SpaceEvenly) {
                 Stagger(20) {
-                    TorchIcon(true,38.dp)
+                    TorchIcon(true,38.dp, lamp.strength.toFloat()/lamp.maximum.coerceAtLeast(1))
                     Text("손전등",Modifier.weight(1f),fontSize=18.sp,fontWeight=FontWeight.Bold,color=Color.White)
                     Canvas(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF272729))
                         .semantics { contentDescription="손전등 끄기" }
@@ -247,7 +248,7 @@ private fun ActionIcon(command: Control?, diameter: Dp, fill: Color? = null, cli
         Control.ANSWER -> Color(0xFF159E62)
         Control.END,Control.DECLINE -> Color(0xFFE74250)
         Control.CANCEL -> Color.Black
-        else -> Color(0xFF272729)
+        else -> statusPlate
     }
     val desc = labels[command] ?: "닫기"
     Canvas(Modifier.size(diameter).clip(CircleShape).background(bg)

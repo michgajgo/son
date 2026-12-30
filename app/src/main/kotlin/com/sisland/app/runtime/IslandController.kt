@@ -1,6 +1,7 @@
 package com.sisland.app.runtime
 
 import android.app.Application
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -58,6 +59,8 @@ class IslandController(private val app: Application) {
     },::pulseAction)
     private val flow = MutableStateFlow(IslandState(userEnabled = preferences.userEnabled, phase = if (DeviceGate.supported()) Phase.OFF else Phase.UNSUPPORTED))
     val state = flow.asStateFlow()
+    private val noticeSources = MutableStateFlow<List<NoticeSource>>(emptyList())
+    val recentNotificationSources = noticeSources.asStateFlow()
     private val current get() = flow.value
 
     init {
@@ -101,10 +104,15 @@ class IslandController(private val app: Application) {
 
     fun notification(source: IslandNotificationListener, sbn: StatusBarNotification, removed: Boolean) {
         if (listener.get() !== source || current.phase != Phase.RUNNING) return
-        if (current.pulse?.notice?.key == sbn.key) {
-            banner?.cancel()
-            flow.value = current.copy(pulse=null,pulseExpanded=false,pulseClosing=false)
-            render()
+        val pulse=current.pulse
+        if (pulse?.notice?.key == sbn.key) {
+            if (sbn.notification.visibility==Notification.VISIBILITY_SECRET) {
+                banner?.cancel()
+                flow.value=current.copy(pulse=null,pulseExpanded=false,pulseClosing=false)
+                render()
+            } else if (removed) {
+                dismiss(pulse)
+            }
         }
         runCatching { if (removed) hub?.removed(sbn.key) else hub?.posted(sbn) }
     }
@@ -118,6 +126,7 @@ class IslandController(private val app: Application) {
             session = null
             tracker = null
             hub = null
+            noticeSources.value = emptyList()
             torch = null
             guard = null
             launchWatch?.cancel(); launchWatch=null
@@ -192,7 +201,10 @@ class IslandController(private val app: Application) {
                     }
                     change(IslandEvent.Activities(life.id, queue))
                 }
-                if (!life.closed) render()
+                if (!life.closed) {
+                    noticeSources.value=hub?.notificationSources().orEmpty()
+                    render()
+                }
             }, { current.options }, ::pulse, ::openFromTap, { if (!life.closed) stop(Reason.DISCONNECTED) })
             hub = feed
             feed.start()
@@ -278,7 +290,7 @@ class IslandController(private val app: Application) {
         if (current.pulse?.type == Mini.CHARGE && (p.type == Mini.UNLOCK || p.type == Mini.UNLOCK_CHECK)) return
         if (p.type == Mini.RECORD && current.queue.ordered.any { it.face == com.sisland.app.activity.Face.RECORD }) return
         if (current.pulse != null && !current.pulseClosing && (current.pulseExpanded || dwell?.paused == true ||
-            (current.pulse?.type == Mini.NOTICE && p.type != Mini.NOTICE))) return
+            (current.pulse?.type == Mini.NOTICE && p.type !in setOf(Mini.NOTICE,Mini.TORCH_ON,Mini.TORCH_OFF)))) return
         banner?.cancel()
         flow.value = current.copy(pulse=p,pulseExpanded=false,pulseClosing=false)
         render()
@@ -499,7 +511,10 @@ class IslandController(private val app: Application) {
     }
     fun options(o: Options) {
         if (current.options.hideKeyboard != o.hideKeyboard) runCatching { guard?.configure(o) }
-        flow.value=current.copy(options=o,pulse=null)
+        banner?.cancel()
+        dwell=null
+        flow.value=current.copy(options=o,pulse=null,pulseExpanded=false,pulseClosing=false)
+        noticeSources.value=hub?.notificationSources().orEmpty()
         if (current.preview != null && !current.active) render() else remeasure()
         save()
     }

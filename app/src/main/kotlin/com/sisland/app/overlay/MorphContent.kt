@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.*
 import com.sisland.app.activity.*
 import com.sisland.app.geometry.Box as Bounds
 import com.sisland.app.geometry.Frame
+import com.sisland.app.geometry.PillBoundsCalculator
 import kotlinx.coroutines.delay
 import kotlin.math.*
 
@@ -64,10 +65,11 @@ internal fun android.graphics.Path.outline(frame: Frame, window: Bounds) {
 internal fun DrawScope.drawIsland(frame: Frame,window: Bounds,cache: android.graphics.Path) {
     cache.outline(frame,window)
     val shape = cache.asComposePath()
-    drawPath(shape,Color.Black)
+    drawPath(shape,islandSurface)
     val top = (frame.main.box.top-window.top).toFloat()
-    drawPath(shape,Brush.verticalGradient(listOf(Color.White.copy(.09f),Color.Transparent),
-        top,top+frame.main.box.height*.60f),style=Stroke(1f))
+    drawPath(shape,Brush.verticalGradient(
+        0f to islandEdge.copy(.74f), .42f to islandEdge.copy(.19f), 1f to islandEdge.copy(.43f),
+        startY=top,endY=top+frame.main.box.height),style=Stroke(1f))
     fun bridge(bubble: Bounds?) {
         if (bubble == null) return
         val m = frame.main.box
@@ -91,7 +93,7 @@ internal fun DrawScope.drawIsland(frame: Frame,window: Bounds,cache: android.gra
             lineTo(end,cy+h)
             cubicTo(far,cy+h*.08f,near,cy+h*.08f,x,cy+h)
             close()
-        },Color.Black)
+        },islandSurface)
     }
     bridge(frame.bubble)
     bridge(frame.opposite)
@@ -231,6 +233,7 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                         }
                         IslandGesture.DOWN -> if (expandable) expandItem()
                         IslandGesture.TAP -> when {
+                            pulse!=null && active.pulseExpanded -> actions.event(pulse,PulseAction.DISMISS)
                             pulse!=null -> actions.event(pulse,PulseAction.OPEN)
                             active.card -> actions.expand(null)
                             else -> actions.perform(id,Control.OPEN,0)
@@ -251,7 +254,7 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
         // Keep the user's screen density for gesture thresholds and the resizable full card.
         val full = scene.pulseExpanded || scene.expanded?.cardStyle() == CardStyle.FULL
         val grid = scene.morph.layout.screen.width / 393f
-        val iconScale = min(1f,target.main.box.height/(grid*38f))
+        val iconScale = min(1f,target.main.box.height/(grid*PillBoundsCalculator.HEIGHT_PT))
         val density = if (full) LocalDensity.current else Density((grid*iconScale).coerceAtLeast(.5f))
         @Composable fun Slot(index: Int, bounds: Bounds, id: String?, content: @Composable () -> Unit) {
             val selected = id != null && id == pressed
@@ -310,15 +313,16 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
             else body.firstOrNull()?.key
         Slot(0,target.main.box,primary) {
             if (scene.torchBanner || scene.torchCompact) {
-                TorchContent(scene.torchCompact || keepLight,scene.pulse?.caption,scene.pulseClosing)
+                TorchContent(scene.torchCompact || (keepLight && scene.torch.on),scene.torch,
+                    scene.pulse?.caption,scene.pulseClosing)
                 return@Slot
             }
             key(expanded?.key,scene.pulse,body.map { it.key to it.face }) {
                 when {
                     expanded!=null -> ExpandedCard(expanded,scene.morph.header,actions)
-                    scene.pulseExpanded && scene.pulse!=null && notice!=null -> NoticeCard(notice,scene.morph.header) {
-                        actions.event(scene.pulse,PulseAction.DISMISS)
-                    }
+                    scene.pulseExpanded && scene.pulse!=null && notice!=null -> NoticeCard(notice,scene.morph.header,
+                        open={ actions.event(scene.pulse,PulseAction.OPEN) },
+                        close={ actions.event(scene.pulse,PulseAction.DISMISS) })
                     scene.pulse!=null -> MiniEvent(scene.pulse,scene.morph.layout)
                     body.isNotEmpty() -> IslandContent(body,scene.morph.layout,scene.spectrum)
                     scene.locked -> Box(Modifier.fillMaxSize().padding(start=10.dp),contentAlignment=Alignment.CenterStart) {
@@ -339,45 +343,54 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
     }
 }
 
-/** Transient artwork only: the system still owns the actual application window. */
+/** Animate the activity glyph across the app change reported by Android. */
 @Composable
 internal fun AppHandoff(scene: Scene, window: Bounds) {
-    var prior by remember { mutableStateOf(scene) }
-    val allowed=!scene.locked && !scene.previewing && scene.pulse==null
-    var sprite by remember(scene.inApp,allowed) { mutableStateOf<LiveItem?>(null) }
+    var previous by remember { mutableStateOf(scene) }
+    var sprite by remember { mutableStateOf<LiveItem?>(null) }
     var anchor by remember { mutableStateOf(Offset.Zero) }
-    val position=remember { Animatable(0f) }
-    val old=prior
+    val distance=remember { Animatable(0f) }
+    val allowed=!scene.locked && !scene.previewing && scene.pulse==null
+    val old=previous
     LaunchedEffect(scene.inApp,allowed) {
-        if (!allowed || old.locked || old.previewing || old.pulse!=null || old.inApp==scene.inApp) return@LaunchedEffect
+        if (!allowed || old.locked || old.previewing || old.pulse!=null) {
+            sprite=null
+            return@LaunchedEffect
+        }
         val departing=old.items.firstOrNull { it.key in scene.inApp }
-        val item=departing ?: scene.items.firstOrNull { it.key in old.inApp } ?: return@LaunchedEffect
-        val source=if (departing!=null) old else scene
+        val arriving=scene.items.firstOrNull { it.key in old.inApp }
+        val item=departing ?: arriving ?: run {
+            // A cancellation from a different foreground activity must not leave a ghost.
+            sprite=null
+            return@LaunchedEffect
+        }
+        val enteringApp=departing!=null
+        val source=if (enteringApp) old else scene
         val frame=source.morph.target
-        val bubble=when (source.items.indexOf(item)) { 1 -> frame.bubble; 2 -> frame.opposite; else -> null }
-        val b=frame.main.box
-        val slot=source.morph.layout.gapStart.coerceIn(b.left,b.right)
-        anchor=Offset(bubble?.centerX ?: (b.left+slot)/2f,bubble?.centerY ?: b.centerY)
-        val opening=departing!=null
-        position.snapTo(if (opening) 0f else 1f)
+        val bubble=when(source.items.indexOf(item)) { 1 -> frame.bubble; 2 -> frame.opposite; else -> null }
+        val pill=frame.main.box
+        val wing=source.morph.layout.gapStart.coerceIn(pill.left,pill.right)
+        anchor=Offset(bubble?.centerX ?: (pill.left+wing)/2f,bubble?.centerY ?: pill.centerY)
+        // An immediate trip back retargets the same animation without snapping to an endpoint.
+        if (sprite?.key!=item.key) distance.snapTo(if (enteringApp) 0f else 1f)
         sprite=item
-        if (opening) position.animateTo(1f,tween(315,easing=CubicBezierEasing(.25f,.04f,.5f,1f)))
-        else position.animateTo(0f,spring(.82f,185f))
+        distance.animateTo(if (enteringApp) 1f else 0f,spring(.84f,172f))
         sprite=null
     }
-    SideEffect { prior=scene }
-    val item=sprite ?: return
-    val u=scene.morph.layout.screen.width/393f
-    CompositionLocalProvider(LocalDensity provides Density(u.coerceAtLeast(.5f))) {
+    SideEffect { previous=scene }
+    val item=sprite?.takeIf { allowed } ?: return
+    val unit=scene.morph.layout.screen.width/393f
+    CompositionLocalProvider(LocalDensity provides Density(unit.coerceAtLeast(.5f))) {
         Box(Modifier.size(25.dp).graphicsLayer {
-            val t=position.value
-            translationX=anchor.x-window.left-size.width/2f+t*(window.width/2f-anchor.x)
-            translationY=anchor.y-window.top-size.height/2f+t*48f*u
-            scaleX=1f+.8f*t; scaleY=scaleX
-            alpha=(1f-t).coerceIn(0f,1f)
-            val blur=t*u*2.5f
+            val p=distance.value.coerceIn(0f,1f)
+            translationX=anchor.x-window.left-size.width/2f+p*(window.width/2f-anchor.x)
+            translationY=anchor.y-window.top-size.height/2f+p*66f*unit
+            scaleX=1f+.72f*p
+            scaleY=scaleX
+            alpha=(1f-p)*(1f-p)
+            val blur=p*unit*1.75f
             renderEffect=if (android.os.Build.VERSION.SDK_INT>=31 && blur>.5f) BlurEffect(blur,blur) else null
-        }.clip(RoundedCornerShape(6.dp)).background(Color.Black),contentAlignment=Alignment.Center) {
+        }.clip(RoundedCornerShape(6.dp)).background(islandSurface),contentAlignment=Alignment.Center) {
             if (item.kind==Kind.MEDIA) CoverArt(item) else Badge(item,false)
         }
     }

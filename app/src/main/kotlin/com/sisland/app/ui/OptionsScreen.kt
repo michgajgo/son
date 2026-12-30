@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -75,21 +77,33 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
         controller.options(controller.state.value.options.copy(spectrum=granted))
     }
     var confirm by remember { mutableStateOf<Maintenance?>(null) }
+    val recentSources by controller.recentNotificationSources.collectAsState()
     Top("표시와 개인정보",back)
     Group("상태바와 잠금화면") {
-        OptionSwitch("iOS 상태바 오버레이",o.cleanStatus) { controller.options(o.copy(cleanStatus=it)) }
+        OptionSwitch("S 아일랜드 상태바",o.cleanStatus) { controller.options(o.copy(cleanStatus=it)) }
         if (o.cleanStatus || (o.showLocked && o.cleanLockStatus)) {
-            Detail("배경은 항상 투명해요. 잠금 해제 시 시계 옆에 최근 알림 아이콘을 두 개까지 표시해요. 삼성 시계와 겹치면 이 옵션을 꺼 주세요.")
+            OptionSwitch("기존 아이콘 가림",o.coverStatus) { controller.options(o.copy(coverStatus=it)) }
+            Detail("시계 옆에 최근 알림 앱을 두 개까지 표시해요. 가림을 켜면 양쪽에 각각 짧은 배경을 그려 삼성 아이콘을 덮어요. 양옆을 터치하거나 알림창을 내릴 수 있어요.")
+            if (!o.coverStatus) Detail("투명 배경에서 원래 아이콘을 숨기려면 Good Lock의 QuickStar에서 시계와 표시 아이콘을 조절하세요.")
+            OutlinedButton(onClick={
+                context.openFirst(
+                    context.packageManager.getLaunchIntentForPackage("com.samsung.android.goodlock"),
+                    Intent(Intent.ACTION_VIEW,Uri.parse("samsungapps://ProductDetail/com.samsung.android.goodlock")))
+            }) { Text("Good Lock 열기") }
             OptionSwitch("24시간제",o.clock24) { controller.options(o.copy(clock24=it)) }
             OptionSwitch("통신사 이름 표시",o.carrier) { controller.options(o.copy(carrier=it)) }
             OptionSwitch("Wi-Fi·모바일 데이터 표시",o.networkLabel) { controller.options(o.copy(networkLabel=it)) }
-            Text("시간과 아이콘 색상",fontWeight=FontWeight.SemiBold)
-            Choices(listOf("시스템 테마","흰색","검정"),o.ink.ordinal) { controller.options(o.copy(ink=StatusInk.entries[it])) }
+            if (!o.coverStatus) {
+                Text("시간과 아이콘 색상",fontWeight=FontWeight.SemiBold)
+                Choices(listOf("시스템 테마","흰색","검정"),o.ink.ordinal) {
+                    controller.options(o.copy(ink=StatusInk.entries[it]))
+                }
+            }
         }
         OptionSwitch("잠금화면에 표시",o.showLocked) { controller.options(o.copy(showLocked=it)) }
         Detail("잠금 중에는 활동과 충전 상태만 보여요. 제목·앨범아트·버튼은 숨겨요.")
         if (o.showLocked) {
-            OptionSwitch("잠금화면에도 iOS 상태바 표시",o.cleanLockStatus) {
+            OptionSwitch("잠금화면에도 S 아일랜드 상태바 표시",o.cleanLockStatus) {
                 controller.options(o.copy(cleanLockStatus=it))
             }
             Text("잠금 해제 효과",fontWeight=FontWeight.SemiBold)
@@ -108,14 +122,29 @@ fun OptionsScreen(s: IslandState,controller: IslandController,apps: ()->Unit,bac
         OptionSwitch("알림 내용 숨기기",o.hideText) {controller.options(o.copy(hideText=it))}
         Detail("끄면 공개 알림의 제목과 펼친 카드의 본문을 볼 수 있어요. 비공개 내용과 인증번호는 숨겨요.")
         HorizontalDivider()
-        Detail("삼성 팝업과 겹치나요? Android에서는 다른 앱의 팝업을 강제로 끌 수 없어요. 알림 설정에서 앱별로 팝업 표시를 꺼 주세요. 메뉴가 없으면 알림 설정 첫 화면이 열려요.")
+        Text("아일랜드에만 알림 표시",fontWeight=FontWeight.SemiBold)
+        Detail("아래에서 최근 앱을 고른 뒤 One UI의 ‘팝업으로 표시’만 끄세요. 알림 자체를 켜 두어야 아일랜드와 알림창에서 계속 볼 수 있어요.")
+        for (source in recentSources) key(source.pkg,source.channelId) {
+            val appName=remember(source.pkg) {
+                runCatching { context.packageManager.run {
+                    getApplicationLabel(getApplicationInfo(source.pkg,0)).toString()
+                } }.getOrDefault(source.pkg)
+            }
+            OutlinedButton(onClick={
+                val appSettings=Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE,source.pkg)
+                val channel=source.channelId?.let { id -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE,source.pkg).putExtra(Settings.EXTRA_CHANNEL_ID,id) }
+                context.openFirst(channel,appSettings)
+            }) { Text("$appName 팝업 설정") }
+        }
         val notifications=Intent("android.settings.NOTIFICATION_SETTINGS").setPackage("com.android.settings")
         OutlinedButton(onClick={ context.openFirst(
             Intent("com.samsung.settings.NOTIFICATION_POPUP_STYLE").setPackage("com.android.settings"),
             Intent().setClassName("com.android.settings","com.android.settings.Settings\$NotificationPopUpStyleActivity"),
             notifications,Intent(android.provider.Settings.ACTION_SETTINGS)) }) { Text("알림 팝업 스타일 설정") }
         OutlinedButton(onClick={ context.openFirst(Intent("android.settings.ALL_APPS_NOTIFICATION_SETTINGS").setPackage("com.android.settings"),
-            notifications,Intent(android.provider.Settings.ACTION_SETTINGS)) }) { Text("삼성 앱별 팝업 끄기") }
+            notifications,Intent(android.provider.Settings.ACTION_SETTINGS)) }) { Text("전체 앱 알림 설정") }
     }
     Group("알약 크기") {
         Choices(Preset.entries.map { it.title },o.preset.ordinal) { controller.options(o.copy(preset=Preset.entries[it])) }

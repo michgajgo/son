@@ -26,10 +26,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.*
 
-internal val amber = Color(0xFFFFBC4A)
-internal val mint = Color(0xFF55E9B2)
-internal val lilac = Color(0xFFC1AEFF)
-internal val coral = Color(0xFFFF5964)
+internal val islandSurface = Color(0xFF080E16)
+internal val islandEdge = Color(0xFF7DAAC9)
+internal val statusPlate = Color(0xFF142332)
+internal val statusRim = Color(0xFF30495D)
+internal val statusText = Color(0xFFF1F8FC)
+internal val statusDarkText = Color(0xFF172938)
+internal val amber = Color(0xFFF2C16A)
+internal val mint = Color(0xFF62D7C8)
+internal val lilac = Color(0xFFAAC5FF)
+internal val coral = Color(0xFFFF7987)
 
 @Composable
 internal fun Wings(layout: LiveLayout, left: @Composable () -> Unit, right: @Composable () -> Unit) {

@@ -78,7 +78,7 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
             val header = header(raw.target)
             if (mini || count < 2) return Morph(raw,Frame(raw.target),header)
             val b = raw.target.box
-            val gap = max(1,s.points(6f))
+            val gap = max(1,s.points(7f))
             val d = b.height
             val right = Box(b.right+gap,b.top,b.right+gap+d,b.bottom)
             val left = Box(b.left-gap-d,b.top,b.left-gap,b.bottom)

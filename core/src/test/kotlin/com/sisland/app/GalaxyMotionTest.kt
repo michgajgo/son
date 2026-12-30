@@ -7,17 +7,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GalaxyMotionTest {
-    @Test fun matchesThe945PixelCaptureInAllThreeStates() {
+    @Test fun slimIslandLayoutsStayOnTheSameCameraBaseline() {
         val m=Measurement(Screen(945,2048,420,0,0),Box(447,36,497,86),98)
         val idle=PillBoundsCalculator.calculate(m,Calibration())!!
         val notice=Morph.make(idle,m,0,false,true,Options(),event=Mini.NOTICE)
         val active=LiveLayout.make(idle,m,1,true)
-        assertEquals(Box(306,24,638,115),idle.box)
-        assertEquals(Box(222,24,722,115),notice.target.main.box)
-        assertEquals(45.5f,notice.target.main.radius,0f)
+        assertEquals(Box(357,24,588,106),idle.box)
+        assertEquals(Box(265,24,679,106),notice.target.main.box)
+        assertEquals(36.08f,notice.target.main.radius,.001f)
         assertEquals(24,active.target.box.top)
-        assertEquals(115,active.target.box.bottom)
-        assertEquals(301.5f,(notice.layout.gapStart+notice.target.main.box.left)/2f,1f)
+        assertEquals(106,active.target.box.bottom)
+        assertEquals(344.5f,(notice.layout.gapStart+notice.target.main.box.left)/2f,1f)
     }
 
     @Test fun shortFlicksChooseAnAxisAndAbortedDragsNeverOpenApps() {
@@ -48,32 +48,56 @@ class GalaxyMotionTest {
         assertTrue(queue.hidden.isEmpty())
     }
 
-    @Test fun noticeShelfDeduplicatesPackagesAndHandlesUpdatesAndRemoval() {
+    @Test fun repeatedUpdatesDoNotReplayAndClockShowsTheTwoNewestApps() {
         val shelf=NoticeShelf()
-        val o=Options(cleanStatus=true,banners=false)
-        fun put(key: String,pkg: String?) = shelf.update(key,pkg,o)
-        assertTrue(put("one","a"))
-        assertFalse(put("one","a"))
-        put("two","b"); put("three","c"); put("four","b")
-        assertEquals(listOf("b","c"),shelf.icons(o,false))
-        put("four",null)
-        assertEquals(listOf("c","b"),shelf.icons(o,false))
-        assertEquals(listOf("c","a"),shelf.icons(o.copy(blocked=setOf("b")),false))
-        put("two",null)
-        assertEquals(listOf("c","a"),shelf.icons(o,false))
-        assertTrue(shelf.icons(o,true).isEmpty())
+        val options=Options(cleanStatus=true,banners=false)
+        fun post(key: String,pkg: String,time: Long=100L,onlyOnce: Boolean=false,channel: String="incoming") =
+            shelf.post(key,NoticeSource(pkg,channel),time,onlyOnce,options)
+        assertEquals(NoticeChange(true,true),post("one","alpha"))
+        assertEquals(NoticeChange(false,false),post("one","alpha"))
+        assertEquals(NoticeChange(true,false),post("one","alpha",channel="direct"))
+        assertEquals("direct",shelf.recent(options,4).single().channelId)
+        post("two","beta"); post("three","gamma"); post("four","beta")
+        assertEquals(listOf("beta","gamma"),shelf.icons(options,false))
+        assertTrue(shelf.remove("four"))
+        assertEquals(listOf("gamma","beta"),shelf.icons(options,false))
+        assertEquals(NoticeChange(false,false),post("two","beta",200,onlyOnce=true))
+        assertEquals(listOf("gamma","beta"),shelf.icons(options,false))
+        assertEquals(NoticeChange(true,true),post("two","beta",200))
+        assertEquals(listOf("beta","gamma"),shelf.icons(options,false))
+        assertEquals(listOf("gamma","alpha"),shelf.icons(options.copy(blocked=setOf("beta")),false))
+        assertTrue(shelf.icons(options,true).isEmpty())
         assertTrue(shelf.icons(Options(),false).isEmpty())
+        assertEquals(3,shelf.recent(Options(),4).size)
         shelf.clear()
-        assertTrue(shelf.icons(o,false).isEmpty())
+        assertTrue(shelf.icons(options,false).isEmpty())
     }
 
-    @Test fun systemAndPrivateIconsNeverLeakThroughTheClock() {
+    @Test fun systemAndPrivateIconsNeverLeakThroughTheClockOrSettingsShortcuts() {
         val shelf=NoticeShelf()
         val o=Options(cleanStatus=true,allowed=setOf("authenticator"),blocked=setOf("app.hidden"))
         for (pkg in listOf("authenticator","app.hidden","com.android.systemui","com.samsung.android.smartsuggestions")) {
-            assertFalse(shelf.update(pkg,pkg,o))
+            assertEquals(NoticeChange(false,false),shelf.post(pkg,NoticeSource(pkg,"test"),1,false,o))
         }
         assertTrue(shelf.icons(o,false).isEmpty())
+        assertTrue(shelf.recent(o,4).isEmpty())
+    }
+
+    @Test fun statusCoverPreservesTheMiddleAndCanBeDisabledForARealTransparentBackground() {
+        val s=Screen(1080,2340,420,0,0)
+        val lanes=StatusLanes.calculate(s,112,130)!!
+        assertTrue(lanes.time.inside(s) && lanes.system.inside(s))
+        assertTrue(lanes.time.right<s.width/2 && lanes.system.left>s.width/2)
+        assertTrue(lanes.time.top in 0..20 && lanes.time.bottom<=112)
+        assertTrue(lanes.system.right<s.width && lanes.system.bottom<=112)
+        assertNull(StatusLanes.calculate(s,0,130))
+        assertNull(StatusLanes.calculate(s.copy(width=2340,height=1080),112,130))
+        val options=Options(cleanStatus=true)
+        assertFalse(Options().useStatusCover(false))
+        assertTrue(options.useStatusCover(false))
+        assertFalse(options.useStatusCover(true))
+        assertFalse(options.copy(coverStatus=false).useStatusCover(false))
+        assertTrue(options.copy(cleanLockStatus=true).useStatusCover(true))
     }
 
     @Test fun unlockProgressStartsWithTheFaceThenFormsOneRingBeforeDrawingCheck() {
@@ -92,6 +116,9 @@ class GalaxyMotionTest {
 
     @Test fun flashAndSoundLabelsChangeAfterTheIconStartsMoving() {
         assertEquals(0f,EventMotion.torch(200f,true),0f)
+        val beforeReverse=EventMotion.torch(421f,true)
+        assertEquals(beforeReverse,EventMotion.torch(0f,false,beforeReverse),0f)
+        assertTrue(EventMotion.torch(350f,false,beforeReverse)<beforeReverse)
         assertTrue(EventMotion.torch(450f,true)>EventMotion.label(450f,true))
         assertEquals(1f,EventMotion.torch(800f,true),0f)
         assertEquals(1f,EventMotion.torch(100f,false),0f)

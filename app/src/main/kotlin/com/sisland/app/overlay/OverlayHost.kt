@@ -43,9 +43,9 @@ private class WindowOwner : LifecycleOwner, SavedStateRegistryOwner {
 internal data class Scene(
     val morph: Morph, val items: List<LiveItem>, val expanded: LiveItem?, val pulse: Pulse?,
     val sensitivity: Int, val secure: Boolean, val passive: Boolean, val spectrum: Boolean,
-    val barHeight: Int, val options: Options, val locked: Boolean, val previewing: Boolean,
+    val barHeight: Int, val statusInset: Int, val options: Options, val locked: Boolean, val previewing: Boolean,
     val pulseExpanded: Boolean, val pulseClosing: Boolean, val surfaceBounds: Box, val inApp: Set<String>,
-    val pages: List<String>, val noticeApps: List<String>, val shortcutEnabled: Boolean
+    val torch: TorchState, val pages: List<String>, val noticeApps: List<String>, val shortcutEnabled: Boolean
 ) {
     val idleTorch = shortcutEnabled && items.isEmpty() && pulse==null && !options.transparent && !passive
     val touch = acceptsTouch(passive,items.isNotEmpty(),pulse) || idleTorch
@@ -116,8 +116,9 @@ class OverlayHost(private val service: IslandAccessibilityService) {
             expanded?.cardStyle() ?: CardStyle.FULL,pulse?.type,torchOnly=items.singleOrNull()?.face==Face.TORCH)
         val bar = if (strip) maxOf(measurement.statusHeight,measurement.statusInset) else 0
         val next = Scene(morph,items,expanded,pulse,state.options.sensitivity,state.options.secureCapture,
-            passive || (pulse!=null && state.pulseClosing),state.options.spectrum && !passive,bar,state.options,
+            passive || (pulse!=null && state.pulseClosing),state.options.spectrum && !passive,bar,measurement.statusInset,state.options,
             state.keyguard,state.preview!=null,noticeCard,pulse!=null && state.pulseClosing,measurement.viewport(state.calibration),inApp,
+            state.torch,
             if (expanded!=null && !passive) queue.pages(false,inApp).map { it.key } else emptyList(),
             if (strip && !passive) noticeApps else emptyList(),
             state.options.torchShortcut && state.torch.available && service.checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED)
@@ -208,7 +209,7 @@ class OverlayHost(private val service: IslandAccessibilityService) {
                         update(root,sweep,from)
                         progress = 0f
                         val spec = if (torchTransition) tween<Float>(
-                            if (current.torchCompact) 410 else 370,easing=CubicBezierEasing(.2f,.6f,.28f,1f))
+                            if (current.torchCompact) 460 else 400,easing=CubicBezierEasing(.2f,.6f,.28f,1f))
                             else spring<Float>(motion.damping,motion.stiffness,visibilityThreshold=.002f)
                         // One spring drives the outline, clipping, content and touch region.
                         Animatable(0f).animateTo(1f,spec) {
@@ -234,8 +235,10 @@ class OverlayHost(private val service: IslandAccessibilityService) {
             var pull by remember { mutableFloatStateOf(0f) }
             Container(Modifier.fillMaxSize()) {
                 if (current.barHeight > 0) {
-                    StatusBarOverlay(service,current.barHeight,current.options,current.locked,
-                        current.wide && current.morph.target.bounds.top < current.barHeight,current.noticeApps) { drawn ?: first }
+                    StatusBarOverlay(service,current.morph.layout.screen,current.barHeight,current.statusInset,
+                        current.options,current.locked,current.wide,current.noticeApps) {
+                        if (current.showPill) drawn ?: first else null
+                    }
                 }
                 Container(Modifier.fillMaxSize().drawWithContent {
                     if (!current.showPill) return@drawWithContent

@@ -28,8 +28,8 @@ class CalibrationRepository(private val context: Context) {
         put("preset",o.preset.name); put("side",o.side.name); put("sense",o.sensitivity)
         put("hide",o.hideText); put("banners",o.banners); put("transparent",o.transparent)
         put("drift",o.drift); put("fullscreen",o.fullscreen)
-        // Version 1004 persisted the old opaque default even without a user choice.
         put("statusStrip",o.cleanStatus); put("lockStatusStrip",o.cleanLockStatus)
+        put("coverStatus",o.coverStatus)
         put("noticeMs",o.noticeMs.bannerRange()); put("eventMs",o.eventMs.bannerRange())
         put("clock24",o.clock24); put("carrier",o.carrier); put("networkLabel",o.networkLabel)
         put("ink",o.ink.name)
@@ -56,7 +56,10 @@ class CalibrationRepository(private val context: Context) {
             networkLabel=obj.optBoolean("networkLabel",true),
             torchShortcut=obj.optBoolean("torchShortcut",false),
             referenceEvents=obj.optBoolean("referenceEvents",obj.optInt("eventMs",3000)==3000),
-            ink=StatusInk.entries.firstOrNull { it.name==obj.optString("ink") } ?: StatusInk.AUTO)
+            ink=StatusInk.entries.firstOrNull { it.name==obj.optString("ink") } ?: StatusInk.AUTO,
+            // Keep transparency for existing users who already opted into the custom status strip.
+            coverStatus=obj.optBoolean("coverStatus",
+                !obj.optBoolean("statusStrip",false) && !obj.optBoolean("lockStatusStrip",false)))
     }.getOrDefault(Options())
     suspend fun read(): Saved {
         val prefs = context.profiles.data.first()

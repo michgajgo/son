@@ -8,7 +8,6 @@ import android.net.*
 import android.os.*
 import android.telephony.*
 import android.media.AudioManager
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -20,6 +19,8 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.core.content.ContextCompat
 import com.sisland.app.geometry.Frame
+import com.sisland.app.geometry.Screen
+import com.sisland.app.geometry.StatusLanes
 import com.sisland.app.state.*
 import java.util.Calendar
 import androidx.compose.ui.unit.IntOffset
@@ -56,10 +57,14 @@ private class Radio(val update: (String?)->Unit) : TelephonyCallback(),Telephony
 }
 
 @Composable
-internal fun StatusBarOverlay(service: AccessibilityService, height: Int, options: Options, locked: Boolean,
-                              wide: Boolean, noticeApps: List<String>, frame: () -> Frame) {
+internal fun StatusBarOverlay(service: AccessibilityService, screen: Screen, height: Int, nativeInset: Int,
+                              options: Options, locked: Boolean, wide: Boolean, noticeApps: List<String>,
+                              frame: () -> Frame?) {
     val systemDark = isSystemInDarkTheme()
-    val dark = when (options.ink) {
+    val lanes = remember(screen, nativeInset, height, options.coverStatus, locked) {
+        if (options.useStatusCover(locked)) StatusLanes.calculate(screen,nativeInset,height) else null
+    }
+    val dark = lanes != null || when (options.ink) {
         StatusInk.AUTO -> systemDark
         StatusInk.WHITE -> true
         StatusInk.BLACK -> false
@@ -108,15 +113,22 @@ internal fun StatusBarOverlay(service: AccessibilityService, height: Int, option
             addAction(Intent.ACTION_BATTERY_CHANGED); addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }
         ContextCompat.registerReceiver(service,receiver,filter,ContextCompat.RECEIVER_NOT_EXPORTED)
+        var lastNetwork: Network? = null
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(n: Network, caps: NetworkCapabilities) {
-                if (alive) { connection=caps.connection(); refresh() }
+                if (alive) { lastNetwork=n; connection=caps.connection(); refresh() }
             }
-            override fun onLost(n: Network) { if (alive) connection=Connection.OTHER }
+            override fun onLost(n: Network) {
+                if (alive && n==lastNetwork) {
+                    lastNetwork=network?.activeNetwork?.takeUnless { it==n }
+                    connection=network?.getNetworkCapabilities(lastNetwork).connection()
+                }
+            }
         }
         runCatching {
             if (network!=null) {
-                connection=network.getNetworkCapabilities(network.activeNetwork).connection()
+                lastNetwork=network.activeNetwork
+                connection=network.getNetworkCapabilities(lastNetwork).connection()
                 network.registerDefaultNetworkCallback(callback,Handler(Looper.getMainLooper()))
             }
         }
@@ -134,29 +146,44 @@ internal fun StatusBarOverlay(service: AccessibilityService, height: Int, option
     }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign=Paint.Align.CENTER
-        typeface=Typeface.create("sans-serif",Typeface.BOLD)
+        typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
         fontFeatureSettings="tnum"
     } }
-    val visibility by animateFloatAsState(if (wide) 0f else 1f,spring(.82f,380f),label="상태바")
+
     Canvas(Modifier.fillMaxWidth().height(with(LocalDensity.current) { height.toDp() })) {
-        val amount=visibility.coerceIn(0f,1f)
-        if (amount<=0f) return@Canvas
-        val ink=(if (dark) Color.White else Color.Black).copy(alpha=amount)
-        val f=frame()
-        val u=size.width/393f
-        val y=f.main.box.centerY.takeIf { it>=10*u && it<=size.height-10*u } ?: size.height/2f
-        val left=if (f.bounds.top>=size.height) 126f*u else f.bounds.left.toFloat()
-        val right=if (f.bounds.top>=size.height) 126f*u else size.width-f.bounds.right
-        if (min(left,right)<42*u) return@Canvas
+        val body = frame()
+        val bounds = body?.bounds?.takeIf { it.top<size.height && it.bottom>0 }
+        val unit = size.width/393f
+        if (lanes != null) {
+            // The mask stays opaque through a morph. The actual island is drawn above it.
+            for (box in listOf(lanes.time,lanes.system)) {
+                val origin=Offset(box.left.toFloat(),box.top.toFloat())
+                val extent=Size(box.width.toFloat(),box.height.toFloat())
+                val corners=CornerRadius(min(extent.width,extent.height)*.31f)
+                drawRoundRect(statusPlate,origin,extent,corners)
+                drawRoundRect(statusRim,origin,extent,corners,style=Stroke(1f))
+            }
+        }
+        val left = min(bounds?.left?.toFloat() ?: size.width,lanes?.time?.right?.toFloat() ?: unit*137f)
+        val right = min(bounds?.let { size.width-it.right } ?: size.width,lanes?.system?.width?.toFloat() ?: unit*108f)
+        val y = lanes?.time?.centerY ?: (body?.main?.box?.centerY
+            ?.takeIf { it>=10*unit && it<=size.height-10*unit } ?: size.height/2f)
+        // Use the current moving edge so the status contents don't pop ahead of the card.
+        val amount = if (wide || (bounds?.height ?: 0) > screen.points(42f)) {
+            ((min(left,right)/unit-38f)/37f).coerceIn(0f,1f)
+        } else 1f
+        if (amount<=0f || min(left,right)<38*unit) return@Canvas
+        val ink=(if (dark) statusText else statusDarkText).copy(alpha=amount)
+        val u=unit
         fun text(label: String,x: Float,px: Float,color: Color) {
             paint.textSize=px; paint.color=color.toArgb()
             drawContext.canvas.nativeCanvas.drawText(label,x,-(paint.ascent()+paint.descent())*.5f,paint)
         }
-        translate(left/2f,y) {
+        translate(left/2f + (lanes?.time?.left ?: 0)*.25f,y) {
             val label=if (carrier.isNotBlank() && left>92*u) "$carrier  $time" else time
-            paint.textSize=17*u
+            paint.textSize=16*u
             val space = left-12*u
-            val font = 17*u*min(1f,space/paint.measureText(label))
+            val font = 16*u*min(1f,space/paint.measureText(label))
             paint.textSize=font
             val length=paint.measureText(label)
             val slots=((space-length)/(16*u)).toInt().coerceIn(0,2)
@@ -172,12 +199,15 @@ internal fun StatusBarOverlay(service: AccessibilityService, height: Int, option
                 else drawCircle(ink,2.8f*u,Offset(x,0f))
             }
         }
-        val data=options.networkLabel && connection!=Connection.OTHER && right>71*u
-        val quiet=ringer!=AudioManager.RINGER_MODE_NORMAL && right > (if (data) 88 else 65)*u
-        val width=(if (data) 75f else 52f) + if (quiet) 15f else 0f
-        val unit=min(u,(right-10*u)/width)
-        translate(size.width-right/2f-width*unit/2f+(if (quiet) 15*unit else 0f),y) {
-            scale(unit,unit,Offset.Zero) {
+        val data=options.networkLabel && connection!=Connection.OTHER && right>64*u
+        val quiet=ringer!=AudioManager.RINGER_MODE_NORMAL && right > (if (data) 79 else 57)*u
+        val normalWidth=if (data) 77f else 57f
+        val extra=if (quiet) 15f else 0f
+        val width=normalWidth+extra
+        val statusScale=min(u,(right-10*u)/width)
+        val centerX=size.width-right/2f-(lanes?.let { screen.width-it.system.right } ?: 0)*.5f
+        translate(centerX-width*statusScale/2+extra*statusScale,y) {
+            scale(statusScale,statusScale,Offset.Zero) {
                 if (quiet) {
                     val stroke=Stroke(1.6f,cap=StrokeCap.Round)
                     if (ringer==AudioManager.RINGER_MODE_VIBRATE) {
@@ -209,27 +239,18 @@ internal fun StatusBarOverlay(service: AccessibilityService, height: Int, option
                     saver || (level ?: 100)<=20 -> Color(0xFFFFCC24).copy(amount)
                     else -> ink
                 }
-                val x=width-30f
-                val cell=Path().apply { addRoundRect(RoundRect(Rect(x,-6.8f,x+27f,6.8f),CornerRadius(4.6f))) }
-                val number=level?.toString() ?: "–"
-                val tx=x+if (charging) 10.8f else 13.5f
-                fun digits(c: Color) {
-                    text(number,tx,if (charging && level==100) 9.2f else 10.8f,c)
-                    if (charging) drawPath(Path().apply {
-                        moveTo(x+23f,-5f); lineTo(x+19f,.6f); lineTo(x+22f,.6f)
-                        lineTo(x+21f,5f); lineTo(x+25f,-1f); lineTo(x+22f,-1f); close()
-                    },c)
-                }
-                drawPath(cell,ink.copy(alpha=amount*.24f))
-                drawPath(cell,ink.copy(alpha=amount*.55f),style=Stroke(.7f))
-                drawRoundRect(ink.copy(alpha=amount*.6f),Offset(x+28f,-2.6f),Size(1.8f,5.2f),CornerRadius(.9f))
-                digits(ink)
-                clipPath(cell) {
-                    clipRect(x,-7f,x+27f*(level ?: 0)/100f,7f) {
-                        drawPath(cell,color)
-                        digits((if (color.luminance()>.18f) Color.Black else Color.White).copy(amount))
+                val x=normalWidth-36f
+                val cell=Offset(x,-5f)
+                val case=Size(16f,10f)
+                drawRoundRect(ink.copy(alpha=amount*.65f),cell,case,CornerRadius(2.5f),style=Stroke(1.15f))
+                drawRoundRect(ink.copy(alpha=amount*.45f),Offset(x+17.1f,-2f),Size(1.5f,4f),CornerRadius(.75f))
+                if (level!=null) {
+                    for (segment in 0..3) {
+                        val fill=((level!!-segment*25)/25f).coerceIn(0f,1f)
+                        if (fill>0f) drawRoundRect(color,Offset(x+2f+3.2f*segment,-3f),Size(2.65f*fill,6f),CornerRadius(.6f))
                     }
                 }
+                text(level?.let { "$it" } ?: "–",x+28f,10.7f,ink)
             }
         }
     }

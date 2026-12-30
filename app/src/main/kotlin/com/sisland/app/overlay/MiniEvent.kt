@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.sisland.app.geometry.LiveLayout
+import com.sisland.app.activity.TorchState
 import com.sisland.app.state.*
 import kotlinx.coroutines.delay
 import kotlin.math.*
@@ -64,42 +65,64 @@ private fun FlipLabel(before: String, after: String, start: Color, end: Color, p
 }
 
 @Composable
-internal fun TorchContent(on: Boolean, caption: String?, closing: Boolean) {
-    val time=remember(on) { Animatable(if (caption==null) 800f else 0f) }
-    LaunchedEffect(time) { if (time.value<800f) time.animateTo(800f,tween(800,easing=LinearEasing)) }
+internal fun TorchContent(on: Boolean, torch: TorchState, caption: String?, closing: Boolean) {
+    var light by remember { mutableFloatStateOf(if (caption==null && on || caption!=null && !on) 1f else 0f) }
+    var reveal by remember { mutableFloatStateOf(0f) }
     val fade by animateFloatAsState(if (closing) 0f else 1f,tween(105),label="손전등 글자")
-    Row(Modifier.fillMaxSize().padding(start=6.dp,end=18.dp),verticalAlignment=Alignment.CenterVertically,
+    val strength by animateFloatAsState(torch.strength.toFloat()/torch.maximum.coerceAtLeast(1),
+        tween(190),label="손전등 밝기")
+    LaunchedEffect(on,caption) {
+        val initial=light
+        if (caption==null) {
+            Animatable(initial).animateTo(if (on) 1f else 0f,tween(165)) { light=value }
+        } else {
+            reveal=0f
+            Animatable(0f).animateTo(780f,tween(780,easing=LinearEasing)) {
+                light=EventMotion.torch(value,on,initial)
+                reveal=EventMotion.label(value,on)
+            }
+        }
+    }
+    Row(Modifier.fillMaxSize().padding(start=8.dp,end=16.dp),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.SpaceBetween) {
-        TorchIcon(on,34.dp) { EventMotion.torch(time.value,on) }
+        TorchIcon(on,30.dp,strength) { light }
         if (caption!=null) Box(Modifier.graphicsLayer { alpha=fade }) {
-            FlipLabel(if (on) "끔" else "켬",caption,if (on) Color.LightGray else Color.White,
-                if (on) Color.White else Color.LightGray) { EventMotion.label(time.value,on) }
+            FlipLabel(if (on) "끔" else "켬",caption,if (on) statusText.copy(.7f) else amber,
+                if (on) amber else statusText.copy(.7f)) { reveal }
         }
     }
 }
 
 @Composable
-internal fun TorchIcon(on: Boolean, diameter: Dp, level: () -> Float = { if (on) 1f else 0f }) {
+internal fun TorchIcon(on: Boolean, diameter: Dp, strength: Float=1f, level: () -> Float = { if (on) 1f else 0f }) {
     Canvas(Modifier.size(diameter)) {
-        scale(size.minDimension/34f,pivot=Offset.Zero) {
-            val p=level().coerceIn(0f,1f)
-            val ink=lerp(Color(0xFF83838B),Color(0xFFFCFCFF),p)
-            if (p>0f) {
-                val lamp=Offset(17f,8.7f)
-                val radius=9f+7f*p
-                scale(1.15f,.73f,lamp) {
-                    drawCircle(Brush.radialGradient(listOf(Color.White,Color(0xE5E9E5FF),
-                        Color(0x617C64DF),Color.Transparent),lamp,radius),radius,lamp,p)
+        scale(size.minDimension/32f,pivot=Offset.Zero) {
+            val illumination=level().coerceIn(0f,1f)
+            val output=.52f+.48f*strength.coerceIn(0f,1f)
+            val ink=lerp(Color(0xFF8499A9),Color(0xFFF7F4DD),illumination)
+            rotate(-29f,Offset(16f,16f)) {
+                if (illumination>0f) {
+                    val spread=(4f+5f*illumination)*output
+                    val beam=Path().apply {
+                        moveTo(13f,11f); lineTo(16f-spread,11f-8.5f*illumination)
+                        lineTo(16f+spread,11f-8.5f*illumination); lineTo(19f,11f); close()
+                    }
+                    drawPath(beam,Brush.verticalGradient(
+                        colors=listOf(Color.Transparent,amber.copy(alpha=.72f*illumination*output)),
+                        startY=11f-8.5f*illumination,endY=11f))
+                    if (illumination>.35f) drawLine(amber.copy(alpha=(illumination-.35f)*output),
+                        Offset(13f,5f),Offset(19f,5f),1f,StrokeCap.Round)
                 }
-                drawRoundRect(Color.White.copy(alpha=p),Offset(11.4f,7.5f),Size(11.2f,1.8f),CornerRadius(1f))
+                val stroke=Stroke(1.8f,cap=StrokeCap.Round,join=StrokeJoin.Round)
+                val handle=Path().apply {
+                    moveTo(10.7f,12f); lineTo(21.3f,12f); lineTo(21.3f,15.6f); lineTo(18.8f,19.3f)
+                    lineTo(18.8f,26.5f); quadraticTo(18.8f,28.2f,16f,28.2f)
+                    quadraticTo(13.2f,28.2f,13.2f,26.5f); lineTo(13.2f,19.3f); lineTo(10.7f,15.6f); close()
+                }
+                drawPath(handle,ink,style=stroke)
+                drawLine(ink,Offset(11f,15.8f),Offset(21f,15.8f),1.35f,StrokeCap.Round)
+                drawCircle(if (illumination>.45f) amber else ink,1.15f,Offset(16f,22.4f))
             }
-            drawRoundRect(ink,Offset(11.6f,9.9f),Size(10.8f,3.6f),CornerRadius(.9f))
-            drawPath(Path().apply {
-                moveTo(11.7f,14.4f); lineTo(22.3f,14.4f); lineTo(20f,18.3f)
-                lineTo(20f,27.4f); cubicTo(20f,30f,14f,30f,14f,27.4f); lineTo(14f,18.3f); close()
-            },ink)
-            drawRoundRect(Color(0xFF47474F),Offset(15.65f,18.9f),Size(2.7f,4.3f),CornerRadius(1.4f))
-            drawCircle(ink,1f,Offset(17f,22f-1.6f*p))
         }
     }
 }
@@ -266,7 +289,12 @@ internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
                     else drawCircle(mint,2.dp.toPx())
                 }
                 type == Mini.COMPLETE -> BreathingDot(mint)
-                type == Mini.NOTICE && pulse.caption.isBlank() -> Caption("새 알림",Color.White)
+                type == Mini.NOTICE -> Canvas(Modifier.size(19.dp)) {
+                    val t=progress.value.coerceIn(0f,1f)
+                    val w=size.minDimension
+                    drawCircle(lilac.copy(.24f),w*.39f,style=Stroke(w*.08f))
+                    drawCircle(lilac,w*.19f*t)
+                }
                 pulse.caption.isNotBlank() -> Caption(pulse.caption,color)
                 else -> BreathingDot(color)
             }

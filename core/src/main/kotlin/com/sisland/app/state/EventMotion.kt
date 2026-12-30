@@ -11,6 +11,10 @@ object EventMotion {
     fun ring(ms: Float) = phase(ms,505,695)
     fun tick(ms: Float) = phase(ms,690,935)
     fun slash(ms: Float) = phase(ms,285,540)
-    fun torch(ms: Float,on: Boolean) = if (on) phase(ms,235,605) else 1f-phase(ms,190,375)
-    fun label(ms: Float,on: Boolean) = if (on) phase(ms,475,780) else phase(ms,290,505)
+    fun torch(ms: Float, on: Boolean, initial: Float=if (on) 0f else 1f): Float {
+        val start=initial.coerceIn(0f,1f)
+        val progress=if (on) phase(ms,200,590) else phase(ms,135,390)
+        return start+((if (on) 1f else 0f)-start)*progress
+    }
+    fun label(ms: Float,on: Boolean) = if (on) phase(ms,425,720) else phase(ms,235,510)
 }
