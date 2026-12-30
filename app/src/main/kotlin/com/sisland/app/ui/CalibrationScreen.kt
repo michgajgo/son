@@ -68,7 +68,7 @@ fun PillPreview(s: IslandState, guides: Boolean, mode: Preview = Preview.IDLE) {
                 val start = center + shift - Offset(extent.width/2, extent.height/2)
                 outline.rewind()
                 outline.addIslandContour(start.x,start.y,start.x+extent.width,start.y+extent.height,pill.radius*scale)
-                paintIsland(outline,start.y,extent.height)
+                paintIsland(outline)
                 val lens = min(hole.width, hole.height) * scale / 2f
                 drawCircle(Color(0xFF111C30), lens, center)
                 drawCircle(Color(0xFF050910), lens * .72f, center)

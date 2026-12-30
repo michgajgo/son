@@ -1,10 +1,8 @@
 package com.sisland.app.overlay
 
 import android.graphics.Path
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlin.math.min
 
 /**
@@ -48,11 +46,6 @@ internal fun Path.addIslandContour(left: Float, top: Float, right: Float, bottom
     close()
 }
 
-internal fun DrawScope.paintIsland(path: Path,top: Float,height: Float) {
-    if (height<=0f) return
-    val shape=path.asComposePath()
-    drawPath(shape,islandSurface)
-    drawPath(shape,Brush.verticalGradient(
-        0f to islandEdge.copy(.23f), .45f to islandEdge.copy(.06f), 1f to islandEdge.copy(.13f),
-        startY=top,endY=top+height),style=Stroke(1f))
+internal fun DrawScope.paintIsland(path: Path) {
+    drawPath(path.asComposePath(),islandSurface)
 }

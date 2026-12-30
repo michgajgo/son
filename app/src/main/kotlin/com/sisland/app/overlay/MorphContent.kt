@@ -48,7 +48,7 @@ internal fun android.graphics.Path.outline(frame: Frame, window: Bounds) {
 
 internal fun DrawScope.drawIsland(frame: Frame,window: Bounds,cache: android.graphics.Path) {
     cache.outline(frame,window)
-    paintIsland(cache,(frame.main.box.top-window.top).toFloat(),frame.main.box.height.toFloat())
+    paintIsland(cache)
     fun bridge(bubble: Bounds?) {
         if (bubble == null) return
         val m = frame.main.box

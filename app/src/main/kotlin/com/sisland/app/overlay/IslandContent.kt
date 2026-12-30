@@ -26,8 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.*
 
-internal val islandSurface = Color(0xFF080C12)
-internal val islandEdge = Color(0xFFB2CDDE)
+internal val islandSurface = Color.Black
 internal val statusPlate = Color(0xFF142332)
 internal val statusText = Color(0xFFF1F8FC)
 internal val statusDarkText = Color(0xFF172938)
