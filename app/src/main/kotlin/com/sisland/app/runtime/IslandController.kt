@@ -446,7 +446,7 @@ class IslandController(private val app: Application) {
         }.getOrDefault(false)
         return tap.dispatch({
             runCatching {
-                if (action==null || !action.isActivity || action.creatorPackage!=pkg) false else {
+                if (Build.VERSION.SDK_INT<31 || action==null || !action.isActivity || action.creatorPackage!=pkg) false else {
                     action.send(source,0,null,null,null,null,options.toBundle())
                     true
                 }

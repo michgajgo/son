@@ -235,7 +235,7 @@ class OverlayHost(private val service: IslandAccessibilityService) {
             var pressure by remember { mutableFloatStateOf(1f) }
             var pull by remember { mutableFloatStateOf(0f) }
             Container(Modifier.fillMaxSize()) {
-                if (current.barHeight > 0) {
+                if (Build.VERSION.SDK_INT >= 33 && current.barHeight > 0) {
                     StatusBarOverlay(service,current.morph.layout.screen,current.barHeight,current.statusInset,
                         current.morph.layout.lens,current.options,current.noticeApps) {
                         if (current.showPill) drawn ?: first else null

@@ -1,5 +1,6 @@
 package com.sisland.app.service
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -47,7 +48,6 @@ class IslandTileService : TileService() {
         if (island.state.value.userEnabled) { island.stop(); return }
         if (isLocked) unlockAndRun { startOrRecover() } else startOrRecover()
     }
-    @Suppress("DEPRECATION")
     private fun startOrRecover() {
         island.refresh()
         if (DeviceGate.supported() && island.state.value.permissions.granted) {
@@ -58,7 +58,14 @@ class IslandTileService : TileService() {
         runCatching {
             if (Build.VERSION.SDK_INT >= 34) {
                 startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
-            } else startActivityAndCollapse(intent)
+            } else launchOnOlderAndroid(intent)
         }
+    }
+
+    // The PendingIntent overload does not exist before Android 14.
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    @Suppress("DEPRECATION")
+    private fun launchOnOlderAndroid(intent: Intent) {
+        if (Build.VERSION.SDK_INT<34) startActivityAndCollapse(intent)
     }
 }

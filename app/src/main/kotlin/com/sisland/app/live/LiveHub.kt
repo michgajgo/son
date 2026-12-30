@@ -145,7 +145,7 @@ class LiveHub(
             (system || pkg in phones) && phone -> phones
             else -> emptySet()
         }
-        val activity=n.contentIntent?.takeIf { it.isActivity && (it.creatorPackage==pkg || it.creatorPackage in delegated) }
+        val activity=n.contentIntent?.takeIf { it.isActivityIntent() && (it.creatorPackage==pkg || it.creatorPackage in delegated) }
         if (activity!=null) actions[Control.OPEN]=activity
         pending[id] = actions
         fun launchable(name: String) = runCatching { source.packageManager.getLaunchIntentForPackage(name)!=null }.getOrDefault(false)
@@ -318,6 +318,9 @@ class LiveHub(
         return LiveItem(id,Kind.TIMER,now,face = face,clock = time,durationSec = duration)
     }
 
+    // API 30 cannot verify the pending intent type. Use the package launch route there.
+    private fun PendingIntent.isActivityIntent() = Build.VERSION.SDK_INT>=31 && isActivity
+
     // Resolve only on a user tap. Do not keep intents or extras beyond the original notification.
     fun openNotice(notice: Notice): Boolean = runCatching {
         if (life.closed || preferences().blocked(notice.pkg)) return false
@@ -337,11 +340,11 @@ class LiveHub(
     private fun open(id: String): Boolean {
         if (id!="music") return launch(id,packages[id] ?: return false,pending[id]?.get(Control.OPEN))
         val pkg=music.packageName ?: return false
-        val target=music.sessionActivity?.takeIf { it.isActivity && it.creatorPackage==pkg } ?: runCatching {
+        val target=music.sessionActivity?.takeIf { it.isActivityIntent() && it.creatorPackage==pkg } ?: runCatching {
             source.activeNotifications?.firstNotNullOfOrNull { entry ->
                 val n=entry.notification
                 if (entry.packageName==pkg && (n.category==Notification.CATEGORY_TRANSPORT ||
-                    n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION))) n.contentIntent?.takeIf { it.isActivity } else null
+                    n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION))) n.contentIntent?.takeIf { it.isActivityIntent() } else null
             }
         }.getOrNull()
         return launch(id,pkg,target)

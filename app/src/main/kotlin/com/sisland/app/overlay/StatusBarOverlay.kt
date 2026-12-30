@@ -8,6 +8,7 @@ import android.net.*
 import android.os.*
 import android.telephony.*
 import android.media.AudioManager
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -42,9 +43,11 @@ private fun clock(clock24: Boolean) = Calendar.getInstance().run {
     statusTime(get(Calendar.HOUR_OF_DAY),get(Calendar.MINUTE),clock24)
 }
 
+@RequiresApi(31)
 private class Bars(val update: (Int)->Unit) : TelephonyCallback(),TelephonyCallback.SignalStrengthsListener {
     override fun onSignalStrengthsChanged(signalStrength: SignalStrength) = update(signalStrength.level.coerceIn(0,4))
 }
+@RequiresApi(31)
 private class Radio(val update: (String?)->Unit) : TelephonyCallback(),TelephonyCallback.DisplayInfoListener {
     override fun onDisplayInfoChanged(info: TelephonyDisplayInfo) {
         update(when {
@@ -57,6 +60,7 @@ private class Radio(val update: (String?)->Unit) : TelephonyCallback(),Telephony
     }
 }
 
+@RequiresApi(31)
 @Composable
 internal fun StatusBarOverlay(service: AccessibilityService, screen: Screen, height: Int, nativeInset: Int,
                               lens: Box, options: Options, noticeApps: List<String>, frame: () -> Frame?) {
