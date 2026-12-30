@@ -25,6 +25,9 @@ class LiveActivityTest {
         assertEquals(3723,LiveClock.parseSeconds("1시간 2분 3초"))
         assertEquals(3723,LiveClock.parseSeconds("01:02:03.22"))
         assertEquals(21,LiveClock.parseSeconds("21초"))
+        assertEquals(120,LiveClock.parseSeconds("남은 시간 2분"))
+        assertEquals(3720,LiveClock.parseSeconds("1시간 2분"))
+        assertEquals(63,LiveClock.parseSeconds("남은 시간 \u200e01：03"))
         assertNull(LiveClock.parseSeconds("12:83")); assertNull(LiveClock.parseSeconds("타이머"))
     }
     @Test fun pausedTimerIsStationaryAndTextFallbackAccountsForDeliveryAge() {
@@ -32,6 +35,16 @@ class LiveActivityTest {
         assertEquals(30L,paused.seconds(900000)); assertEquals(0L,paused.nextDelay(2000))
         val playing = LiveClock.reading(true,false,10000,2000,null,30,5000)!!
         assertEquals(25L,playing.seconds(2000))
+    }
+    @Test fun timerWithoutRepeatedTextKeepsItsTimeAcrossPauseAndResume() {
+        val running = ClockReading(30000L, countdown = true)
+        val paused = LiveClock.preserve(running, countdown = true, paused = true, now = 9250L)!!
+        assertEquals(20750L, paused.anchorMs)
+        assertEquals(21L, paused.seconds(60000L))
+        val resumed = LiveClock.preserve(paused, countdown = true, paused = false, now = 60000L)!!
+        assertEquals(80750L, resumed.anchorMs)
+        assertEquals(20L, resumed.seconds(60750L))
+        assertNull(LiveClock.preserve(null, countdown = true, paused = false, now = 60000L))
     }
     @Test fun onlyExplicitCallCommandsAreAllowed() {
         assertEquals(Control.ANSWER,CallActions.identify("전화 받기"))

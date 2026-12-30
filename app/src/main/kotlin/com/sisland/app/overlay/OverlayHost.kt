@@ -48,18 +48,9 @@ class OverlayHost(private val service: IslandAccessibilityService) {
     val attached get() = view?.isAttachedToWindow == true
 
     @Suppress("DEPRECATION")
-    fun launchOptions(key: String, pending: Boolean): ActivityOptions {
-        val frame=drawn
-        val root=view
-        val window=viewport
-        val rect=when (scene?.items?.indexOfFirst { it.key==key }) {
-            1 -> frame?.bubble
-            2 -> frame?.opposite
-            else -> null
-        } ?: frame?.main?.box
-        val options=if (root!=null && window!=null && rect!=null)
-            ActivityOptions.makeScaleUpAnimation(root,rect.left-window.left,rect.top-window.top,rect.width,rect.height)
-        else ActivityOptions.makeBasic()
+    fun launchOptions(pending: Boolean): ActivityOptions {
+        // Let Android transition the activity. The renderer independently morphs the pill.
+        val options = ActivityOptions.makeBasic()
         if (pending && Build.VERSION.SDK_INT>=34) options.setPendingIntentBackgroundActivityStartMode(
             if (Build.VERSION.SDK_INT>=36) ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
             else ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
@@ -139,7 +130,6 @@ class OverlayHost(private val service: IslandAccessibilityService) {
                     if (settled) verify(root, frame, misplaced)
                 }
             }
-            AppHandoff(current,window)
         }
         var lastCutout: List<android.graphics.Rect>? = null
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->

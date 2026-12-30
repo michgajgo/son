@@ -2,6 +2,7 @@ package com.sisland.app.overlay
 
 import android.os.Build
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box as Container
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -91,6 +93,9 @@ internal fun IslandRenderer(
     val outline = remember { android.graphics.Path() }
     var drawn by remember { mutableStateOf(target) }
     var previous by remember { mutableStateOf(scene) }
+    val frameCallback by rememberUpdatedState(onFrame)
+    val busyCallback by rememberUpdatedState(onBusy)
+    val errorCallback by rememberUpdatedState(onError)
     val identity = scene.identity
     val changed = remember(morph, identity, scene.locked, scene.previewing) {
         previous.identity != identity && previous.locked == scene.locked && previous.previewing == scene.previewing
@@ -98,7 +103,7 @@ internal fun IslandRenderer(
     var outgoing by remember(identity, morph, scene.locked, scene.previewing) {
         mutableStateOf(previous.takeIf {
             changed && !it.locked && !scene.locked && !it.pulseClosing && it.options == scene.options &&
-                it.inApp == scene.inApp && it.identity != identity && (it.card || it.items.isNotEmpty())
+                it.identity != identity && (it.card || it.items.isNotEmpty())
         }?.copy(passive = true, spectrum = false))
     }
     SideEffect { previous = scene }
@@ -119,33 +124,35 @@ internal fun IslandRenderer(
             // During calibration direct manipulation follows the finger without spring lag.
             val direct = scene.previewing && !changed
             if (!direct && (from != target || changed)) {
-                onBusy(true)
-                onFrame(from, false)
+                busyCallback(true)
+                frameCallback(from, false)
                 progress.animateTo(1f, spring(motion.damping, motion.stiffness, visibilityThreshold = .002f)) {
                     if (IslandMotion.exitAlpha(value) == 0f) outgoing = null
                     val frame = morph.at(from, value)
                     if (frame != drawn) {
                         drawn = frame
-                        onFrame(frame, false)
+                        frameCallback(frame, false)
                     }
                 }
             }
             outgoing = null
             progress.snapTo(1f)
             drawn = target
-            onFrame(target, true)
+            frameCallback(target, true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: RuntimeException) {
-            onError(e)
+            errorCallback(e)
         } finally {
-            onBusy(false)
+            busyCallback(false)
         }
     }
     var pressure by remember { mutableFloatStateOf(1f) }
     var pull by remember { mutableFloatStateOf(0f) }
-    Container(Modifier.fillMaxSize().drawWithContent {
-        if (!scene.showPill) return@drawWithContent
+    val visibility by animateFloatAsState(if (scene.showPill) 1f else 0f,
+        spring(IslandMotion.CLOSE.damping, IslandMotion.CLOSE.stiffness), label = "알약 표시")
+    Container(Modifier.fillMaxSize().graphicsLayer { alpha = visibility.coerceIn(0f, 1f) }.drawWithContent {
+        if (visibility <= 0f) return@drawWithContent
         val frame = drawn
         val b = frame.main.box
         val grid = morph.layout

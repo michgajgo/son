@@ -11,6 +11,16 @@ class IslandInteractionTest {
     // Includes the part above the lens: the old safe interval allowed only y=0.
     private val m=Measurement(screen,Box(673,0,767,116),142)
 
+    @Test fun instagramHidesTheOverlayWithoutBlockingItsNotifications() {
+        val instagram = "com.instagram.android"
+        val options = Options()
+        assertTrue(options.hideOverlayIn(instagram))
+        assertFalse(options.blocked(instagram))
+        assertFalse(options.hideOverlayIn("com.sec.android.app.launcher"))
+        assertFalse(options.copy(allowed = setOf(instagram)).hideOverlayIn(instagram))
+        assertTrue(options.copy(blocked = setOf(instagram), allowed = setOf(instagram)).hideOverlayIn(instagram))
+    }
+
     @Test fun absolutePositionSurvivesZeroTopInsetAndRestoringTheProfile() {
         val old=Calibration.decode("1,-16,90,120,100,100,10,160,0,42,6,92,93,18")!!
         assertFalse(PillBoundsCalculator.calculate(m,old)!!.manualY)

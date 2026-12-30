@@ -6,7 +6,12 @@ import android.content.ComponentName
 import android.os.SystemClock
 import android.os.Build
 import android.view.Choreographer
+import android.view.View
+import android.view.ViewGroup
 import android.service.notification.StatusBarNotification
+import android.widget.Chronometer
+import android.widget.FrameLayout
+import android.widget.TextView
 import com.sisland.app.activity.*
 import com.sisland.app.service.IslandNotificationListener
 import com.sisland.app.state.*
@@ -18,11 +23,11 @@ class LiveHub(
     private val publish: (ActivityQueue) -> Unit,
     private val preferences: () -> Options,
     private val mini: (Pulse) -> Unit,
-    private val launch: (String,String,PendingIntent?) -> Boolean,
+    private val launch: (String,PendingIntent?) -> Boolean,
     private val disconnected: () -> Unit
 ) {
-    private val clocks = setOf("com.sec.android.app.clockpackage", "com.samsung.android.app.clockpackage",
-        "com.google.android.deskclock", "com.android.deskclock")
+    private val samsungClocks = setOf("com.sec.android.app.clockpackage", "com.samsung.android.app.clockpackage")
+    private val clocks = samsungClocks + setOf("com.google.android.deskclock", "com.android.deskclock")
     private val phones = setOf("com.samsung.android.incallui", "com.samsung.android.dialer",
         "com.android.incallui", "com.android.phone", "com.google.android.dialer", "com.android.server.telecom")
     private val shelf = NoticeShelf()
@@ -295,7 +300,7 @@ class LiveHub(
         val title = field(Notification.EXTRA_TITLE)
         val hints = "$title $text ${n.channelId}".lowercase()
         val commands = n.actions.orEmpty().map { it.title?.toString()?.trim()?.lowercase() }
-        val paused = commands.any { it in setOf("재개","계속","다시 시작","resume","continue") } ||
+        val paused = commands.any { CallActions.clock(it.orEmpty()) == Control.RESUME } ||
             "일시정지됨" in hints || "일시 중지됨" in hints || "paused" in hints
         val ringing = n.category == Notification.CATEGORY_ALARM && (n.fullScreenIntent != null ||
             commands.any { it == "다시 울림" || it == "snooze" })
@@ -308,14 +313,60 @@ class LiveHub(
         }
         if (!(sbn.isOngoing || chrono || paused || ringing || commands.isNotEmpty())) return null
         val now = SystemClock.elapsedRealtime()
-        val seconds = if (face == Face.ALARM) null else LiveClock.parseSeconds(text) ?: LiveClock.parseSeconds(title)
-        val time = if (face == Face.ALARM) null else LiveClock.reading(face == Face.TIMER, paused,
-            System.currentTimeMillis(),now, n.`when`.takeIf { chrono },seconds,sbn.postTime)
+        val previous = queue.ordered.firstOrNull { it.key == id && it.face == face }
+        val countdown = face == Face.TIMER
+        val time = if (face == Face.ALARM) null else {
+            val wall = System.currentTimeMillis()
+            val textFields = sequenceOf(text, field(Notification.EXTRA_BIG_TEXT)) +
+                e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES).orEmpty().asSequence()
+                    .map { it.take(100).toString() } +
+                sequenceOf(title, field(Notification.EXTRA_SUB_TEXT), field(Notification.EXTRA_SUMMARY_TEXT))
+            val seconds = textFields.firstNotNullOfOrNull(LiveClock::parseSeconds)
+            // A future timestamp on a timer can carry the deadline even if One UI omits SHOW_CHRONOMETER.
+            val deadline = n.`when`.takeIf {
+                if (countdown) it > sbn.postTime else chrono
+            }
+            LiveClock.reading(countdown, paused, wall, now, deadline, seconds, sbn.postTime)
+                ?: if (sbn.packageName in samsungClocks)
+                    samsungClockView(sbn, countdown, paused, wall, now)
+                else null
+        } ?: LiveClock.preserve(previous?.clock, countdown, paused, now)
         val duration = if (face == Face.TIMER && time != null) {
-            val previous = queue.ordered.firstOrNull { it.key == id }?.durationSec ?: 0L
-            maxOf(previous,time.seconds(now),1L)
+            maxOf(previous?.durationSec ?: 0L,time.seconds(now),1L)
         } else null
         return LiveItem(id,Kind.TIMER,now,face = face,clock = time,durationSec = duration)
+    }
+
+    /** Some Samsung Clock versions publish the time only through the notification's custom view. */
+    @Suppress("DEPRECATION")
+    private fun samsungClockView(sbn: StatusBarNotification, countdown: Boolean, paused: Boolean,
+                                 wall: Long, now: Long): ClockReading? {
+        val n = sbn.notification
+        val anchorRange = if (countdown) -3000L..604800000L else -604800000L..0L
+        for (remote in listOfNotNull(n.contentView, n.bigContentView)) {
+            if (remote.`package` != sbn.packageName) continue
+            val view = runCatching { remote.apply(source, FrameLayout(source)) }.getOrNull() ?: continue
+            val children = ArrayDeque<View>().apply { add(view) }
+            var textSeconds: Int? = null
+            for (index in 0 until 64) {
+                val child = children.removeFirstOrNull() ?: break
+                if (child.visibility != View.VISIBLE) continue
+                if (!paused && child is Chronometer && child.isCountDown == countdown &&
+                    child.base - now in anchorRange) {
+                    return ClockReading(child.base, countdown)
+                }
+                if (textSeconds == null && child is TextView) {
+                    textSeconds = LiveClock.parseSeconds(child.text?.take(80)?.toString().orEmpty())
+                }
+                if (child is ViewGroup) {
+                    for (childIndex in 0 until child.childCount.coerceAtMost(64 - children.size)) {
+                        children.add(child.getChildAt(childIndex))
+                    }
+                }
+            }
+            LiveClock.reading(countdown, paused, wall, now, null, textSeconds, sbn.postTime)?.let { return it }
+        }
+        return null
     }
 
     // API 30 cannot verify the pending intent type. Use the package launch route there.
@@ -327,7 +378,7 @@ class LiveHub(
         val n = source.getActiveNotifications(arrayOf(notice.key))?.singleOrNull()
             ?.takeIf { it.packageName == notice.pkg }?.notification ?: return false
         if (n.visibility == Notification.VISIBILITY_SECRET) return false
-        launch("pulse",notice.pkg,n.contentIntent)
+        launch(notice.pkg,n.contentIntent)
     }.getOrDefault(false)
 
     fun foregroundKeys(pkg: String): Set<String> {
@@ -338,7 +389,7 @@ class LiveHub(
     }
 
     private fun open(id: String): Boolean {
-        if (id!="music") return launch(id,packages[id] ?: return false,pending[id]?.get(Control.OPEN))
+        if (id!="music") return launch(packages[id] ?: return false,pending[id]?.get(Control.OPEN))
         val pkg=music.packageName ?: return false
         val target=music.sessionActivity?.takeIf { it.isActivityIntent() && it.creatorPackage==pkg } ?: runCatching {
             source.activeNotifications?.firstNotNullOfOrNull { entry ->
@@ -347,7 +398,7 @@ class LiveHub(
                     n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION))) n.contentIntent?.takeIf { it.isActivityIntent() } else null
             }
         }.getOrNull()
-        return launch(id,pkg,target)
+        return launch(pkg,target)
     }
 
     fun hide(key: String) {

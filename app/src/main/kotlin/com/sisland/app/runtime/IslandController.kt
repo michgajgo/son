@@ -259,10 +259,10 @@ class IslandController(private val app: Application) {
         }
     }
     fun remeasure() { tracker?.schedule() }
-    fun windowEvent(type: Int, pkg: String?) {
+    fun windowEvent(type: Int, pkg: String?, windowId: Int) {
         val g = guard ?: return
         val before=g.revision
-        g.event(type,pkg)
+        g.event(type,pkg,windowId)
         if (g.revision!=before) launchWatch?.cancel()
         remeasure()
     }
@@ -424,7 +424,7 @@ class IslandController(private val app: Application) {
     }
 
     /** Only invoked synchronously by an unlocked, visible island's tap or open button. */
-    private fun openFromTap(key: String, pkg: String, action: PendingIntent?): Boolean {
+    private fun openFromTap(pkg: String, action: PendingIntent?): Boolean {
         val source=service.get() ?: return false
         val life=session ?: return false
         val g=guard ?: return false
@@ -432,12 +432,12 @@ class IslandController(private val app: Application) {
             tracker?.locked()!=false || current.options.blocked(pkg)) return false
         launchWatch?.cancel()
         val tap=OpenFromIsland(pkg,g.foreground,g.revision)
-        val options=source.host.launchOptions(key,pending=true)
+        val options=source.host.launchOptions(pending=true)
         fun launchPackage(): Boolean = runCatching {
             val intent=source.packageManager.getLaunchIntentForPackage(pkg)
             if (intent!=null) {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-                source.startActivity(intent,source.host.launchOptions(key,pending=false).toBundle())
+                source.startActivity(intent,source.host.launchOptions(pending=false).toBundle())
             } else if (Build.VERSION.SDK_INT>=33) {
                 val sender=source.packageManager.getLaunchIntentSenderForPackage(pkg)
                 source.startIntentSender(sender,null,0,0,0,options.toBundle())

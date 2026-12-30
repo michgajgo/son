@@ -17,7 +17,7 @@ data class ClockReading(val anchorMs: Long, val countdown: Boolean, val paused: 
 
 object LiveClock {
     private val duration = Regex("""(?<![\d:])(?:(\d{1,3}):)?(\d{1,2}):([0-5]\d)(?:[.,]\d{1,3})?(?![\d:])""")
-    private val korean = Regex("""(?:(\d{1,3})\s*시간\s*)?(?:(\d{1,2})\s*분\s*)?(\d{1,2})\s*초""")
+    private val korean = Regex("""(?<!\d)(?=\d+\s*(?:시간|분|초))(?:(\d{1,3})\s*시간\s*)?(?:(\d{1,2})\s*분\s*)?(?:(\d{1,2})\s*초)?""")
     // Accept only an explicit recorder start countdown. Elapsed "00:03" is not a countdown.
     private val startsIn = Regex("""(?:starts? in|starting in)\s*([1-3])\s*(?:s\b|seconds?\b)|(?<![\d:])([1-3])\s*초\s*(?:후|뒤).*?시작""", RegexOption.IGNORE_CASE)
     fun recordingCountdown(text: String): Int? {
@@ -25,11 +25,13 @@ object LiveClock {
         return (match.groups[1] ?: match.groups[2])?.value?.toIntOrNull()
     }
     fun parseSeconds(text: String): Int? {
-        val m = duration.find(text) ?: korean.find(text) ?: return null
+        val normalized = text.replace('：', ':').filterNot { Character.getType(it) == Character.FORMAT.toInt() }
+        val m = duration.find(normalized) ?: korean.find(normalized) ?: return null
         val (h, min, sec) = m.destructured
         val minutes = min.toIntOrNull() ?: 0
-        if (h.isNotEmpty() && minutes >= 60 || sec.toInt() >= 60) return null
-        return (h.toIntOrNull() ?: 0) * 3600 + minutes * 60 + sec.toInt()
+        val seconds = sec.toIntOrNull() ?: 0
+        if (h.isNotEmpty() && minutes >= 60 || seconds >= 60) return null
+        return (h.toIntOrNull() ?: 0) * 3600 + minutes * 60 + seconds
     }
     fun format(seconds: Long): String {
         fun two(n: Long) = n.toString().padStart(2,'0')
@@ -48,6 +50,20 @@ object LiveClock {
         if (paused) return ClockReading(ms, countdown, true)
         val base = elapsed - (wall - posted).coerceIn(0L,604800000L)
         return ClockReading(if (countdown) base + ms else base - ms, countdown)
+    }
+
+    /** A clock can update its controls without repeating its time in the next notification. */
+    fun preserve(previous: ClockReading?, countdown: Boolean, paused: Boolean, now: Long): ClockReading? {
+        if (previous == null || previous.countdown != countdown) return null
+        if (previous.paused == paused) return previous
+        val millis = if (previous.paused) previous.anchorMs
+            else (if (countdown) previous.anchorMs - now else now - previous.anchorMs).coerceAtLeast(0)
+        val anchor = when {
+            paused -> millis
+            countdown -> now + millis
+            else -> now - millis
+        }
+        return ClockReading(anchor, countdown, paused)
     }
 }
 

@@ -249,20 +249,20 @@ fun AppRules(o: Options,set: (Options)->Unit,back: ()->Unit) {
             runCatching {
                 pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
                     .distinctBy { it.activityInfo.packageName }.map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
-                    .sortedWith(compareByDescending<Pair<String,String>> { Privacy.sensitive(it.first) }.thenBy { it.second })
+                    .sortedWith(compareByDescending<Pair<String,String>> { o.hideOverlayIn(it.first) }.thenBy { it.second })
             }.getOrDefault(emptyList())
         }
     }
     var search by remember { mutableStateOf("") }
     var limit by remember(search) { mutableIntStateOf(25) }
     Header("앱별 숨김") { TextButton(onClick=back) { Text("완료") } }
-    Detail("선택한 앱에서 알약을 숨겨요. 금융·인증 앱은 기본 선택돼요.")
+    Detail("금융·인증 앱과 인스타그램에서는 기본으로 숨겨요.")
     OutlinedTextField(search,{search=it},label={Text("앱 이름 검색")},singleLine=true,modifier=Modifier.fillMaxWidth())
     val rows=apps?.filter { it.second.contains(search,true) || it.first.contains(search,true) }
     if (rows==null) CircularProgressIndicator() else {
         if(rows.isEmpty()) Detail("일치하는 앱이 없어요.")
         rows.take(limit).forEach { (pkg,label) -> key(pkg) {
-            OptionSwitch(label,o.blocked(pkg)) { block ->
+            OptionSwitch(label,o.hideOverlayIn(pkg)) { block ->
                 set(if(block) o.copy(blocked=o.blocked+pkg,allowed=o.allowed-pkg) else o.copy(blocked=o.blocked-pkg,allowed=o.allowed+pkg))
             }
         } }

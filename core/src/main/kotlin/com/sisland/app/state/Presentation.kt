@@ -16,6 +16,10 @@ val Mini.durationMs: Long get() = dwell(Options())
 
 fun acceptsTouch(passive: Boolean, hasItems: Boolean, pulse: Pulse?) = !passive && (hasItems || pulse != null)
 
+/** Instagram uses the top edge for its camera and editor, including inside its main activity. */
+fun Options.hideOverlayIn(pkg: String): Boolean =
+    blocked(pkg) || (pkg == "com.instagram.android" && pkg !in allowed)
+
 /** Monotonic, resumable countdown. A hold never resets the budget. */
 class Dwell(private var budget: Long, now: Long) {
     private var start: Long? = now
