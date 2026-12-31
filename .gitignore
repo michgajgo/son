@@ -1,0 +1,15 @@
+.gradle/
+.kotlin/
+.idea/
+**/build/
+local.properties
+*.iml
+*.jks
+*.keystore
+.baze-files/
+.baze/
+*.p12
+*.pfx
+*.apk
+*.aab
+.env*

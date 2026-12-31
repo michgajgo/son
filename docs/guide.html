@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>샘손 아일랜드 · APK 만들기와 첫 설정</title>
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box}body{margin:auto;padding:44px 48px;max-width:794px;color:#10192a;font:16px/1.65 Pretendard,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;word-break:keep-all;print-color-adjust:exact}header,footer{display:flex;justify-content:space-between;align-items:center;gap:14px}header{color:#165bd5;font-weight:700}h1,h2,p{margin:0}h1{font-size:35px;letter-spacing:-.02em;margin:12px 0}h2{font-size:21px;color:#165bd5;margin:18px 0 4px}p{margin-bottom:8px}code{font-size:14px;display:block;overflow-wrap:anywhere;white-space:normal}aside{background:#f2f6fc;border-radius:12px;padding:12px 16px;margin:8px 0}aside b{font-size:13px;color:#425778}figure{margin:10px 0;display:flex;align-items:center;gap:18px;padding:14px;background:#dbeaff;border-radius:18px;font-size:14px}svg{flex:none;width:210px}footer{font-size:13px;color:#4c5d76;border-top:1px solid #d5dfea;padding-top:12px;margin-top:20px}small{color:#4c5d76;font-weight:500}a{color:inherit} @media screen and (max-width:600px){body{padding:22px}h1{font-size:28px}figure{flex-direction:column}footer{flex-wrap:wrap}}
+</style>
+<header>샘손 아일랜드 <small>갤럭시 S24 이상 전용 · v1.0.0</small></header>
+<h1>APK 만들기와 첫 설정</h1>
+<p>길게 눌러 확장하고, 좌우로 밀면 앱은 계속 실행되고 선택한 활동 표시만 사라져요. 위로 밀거나 카드 바깥을 누르면 다시 작아져요.</p>
+<h2>1. GitHub에서 설치 파일 만들기</h2>
+<p>GitHub에서 변경 사항을 main에 병합하면 자동 빌드가 시작돼요. 소스 ZIP을 쓸 때는 SIsland 안의 내용 전체와 숨김 폴더 .github까지 저장소 루트에 넣어 주세요.</p>
+<aside><b>기본 브랜치에서 수동 실행</b><br>Actions → Build APK → Run workflow<br><b>빌드 성공 후 설치 파일 받기</b><br>Releases → 최신 릴리스 → SIsland.apk</aside>
+<p>고정 키가 없으면 테스트판으로 서명해요. 임시 키는 실행마다 달라질 수 있어요. 기존 설정을 유지하면서 업데이트하려면 docs/actions.md에서 고정 키 등록 방법을 확인하세요. PC에서 직접 만드는 절차는 README.md에 있어요.</p>
+<h2>2. 갤럭시에서 켜기</h2>
+<p>앱의 ‘접근성 켜기’를 누르고 삼성 설정에서 샘손 아일랜드 사용을 켜세요. 이어서 알림 접근을 허용하세요. 제한된 설정으로 차단되면 신뢰하는 설치본에 한해 앱 정보의 더보기 메뉴에서 ‘제한된 설정 허용’을 확인하세요.</p>
+<p><b>설정 마치기 → 메인 스위치 켜기</b> 순서로 진행합니다. ‘빠른 설정에 추가’를 누르면 알림창에서도 켜고 끌 수 있습니다.</p>
+<p><b>표시 → 상태바 → QuickStar 또는 Good Lock 열기</b>에서 삼성 설정으로 이동하세요. One UI 9의 최신 QuickStar에서 ‘표시 아이콘 설정 → Ongoing Chip’을 끄면 상단 음악 제목이 사라집니다. 샘손은 화면을 덮지 않습니다.</p>
+<h2>3. 실제 렌즈에 맞추기</h2>
+<figure>
+<svg viewBox="0 0 210 88" role="img" aria-label="검은 알약 중앙을 가로지르는 위치 보정 기준선 예시">
+<rect x="19" y="16" width="172" height="56" rx="28" stroke="#448cff" fill="black"/>
+<circle cx="105" cy="44" r="20" fill="#111c30"/><circle cx="105" cy="44" r="14" fill="#050910"/><circle cx="99" cy="38" r="3" fill="#406395"/>
+<path d="M0 44H210 M105 0V88" stroke="#448cff"/></svg>
+<figcaption><b>보정 기준선 예시</b><br>파란 선은 시스템이 측정한 카메라 중심입니다. 실물 렌즈와 다르면 X·Y를 먼저 조정하고 너비·높이·둥글기를 맞추세요.</figcaption>
+</figure>
+<p><b>크기와 위치 → 기본·활동·확장 → 숫자 입력</b>에서 화면 위부터의 거리(px)를 입력하고 적용하세요. ± 버튼으로 1px씩 이동할 수도 있습니다. <b>자동 정렬</b>을 누르면 선택한 모양만 렌즈 위치로 돌아갑니다. 보정은 해상도와 밀도별로 저장됩니다.</p>
+<p><b>홈 → 손전등 제어 허용</b> 후 켜진 아이콘을 누르면 꺼집니다. 길게 누르면 제어 카드가 열립니다. 여러 단계가 지원되면 밀고 있는 동안에도 실제 밝기가 바뀝니다.</p>
+<footer><span>1.0.0 · 분리 버블과 실시간 활동</span><span>설치 후 docs/checklist.md에서 실기기 점검</span></footer>
+</html>
