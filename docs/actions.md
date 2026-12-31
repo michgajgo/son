@@ -5,7 +5,7 @@
 1. 압축 안 **SIsland 폴더의 내용 전체**를 저장소 루트에 반영합니다. 저장소 루트에 `gradlew`, `app`, `core`, `gradle/wrapper/gradle-wrapper.jar`, 숨김 폴더 `.github/workflows/build-apk.yml`이 함께 있어야 합니다. ZIP 파일 그대로 올리거나 워크플로만 복사하면 빌드할 수 없습니다.
 2. 같은 저장소의 병합 요청에서는 고정 서명 키를 사용하지 않고 테스트용 APK와 보고서만 만듭니다. `main`에 병합되면 자동으로 릴리스를 만듭니다. 다시 만들려면 저장소의 **Actions → Build APK → Run workflow**에서 `main`을 고릅니다. GitHub Actions가 꺼져 있거나 조직에서 쓰기 권한을 막으면 저장소 관리자가 허용해야 합니다.
 3. 성공하면 **Releases → 최신 릴리스 → SIsland.apk**를 휴대폰에 받습니다. 기본 브랜치의 새 릴리스가 한 번 게시된 후 이 저장소에서 쓸 수 있는 주소 형식은 `https://github.com/michgajgo/son/releases/latest/download/SIsland.apk`입니다. 아직 게시된 파일을 확인한 주소가 아닙니다. 비공개 저장소는 접근 권한과 로그인이 필요합니다.
-4. 실행 화면의 **Artifacts**에는 `SIsland-debug`, `SIsland-release`, `unit-test-report`가 별도로 남습니다. APK 크기는 실행 요약에서 확인하세요. 기본 브랜치 이외의 실행은 테스트용 아티팩트만 만듭니다. 기본 브랜치의 릴리스가 막혀도 빌드가 성공했으면 아티팩트에서 받을 수 있습니다.
+4. 실행 화면의 **Artifacts**에서 `SIsland-release`를 받아 압축을 풀면 `SIsland.apk`가 있습니다. `SIsland-debug`와 `unit-test-report`는 별도로 남고, 병합 요청에는 `android-lint-report`도 남습니다. APK 크기는 실행 요약에서 확인하세요. 기본 브랜치 이외의 실행은 테스트용 아티팩트만 만듭니다. 기본 브랜치의 릴리스가 막혀도 빌드가 성공했으면 아티팩트에서 받을 수 있습니다.
 
 ## 서명 방법
 

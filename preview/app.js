@@ -71,7 +71,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape' && press)finish({poi
 
 let enabled=true,sample='idle',expanded=false,swipe=null,skipClick=false;
 const toggle=$('#switch'), island=$('#island');
-const samples={music:['♫','음악','음악 재생 중이에요. 알약을 누르면 펼쳐져요.'],call:['☎','통화','통화 타이머를 표시해요.'],torch:['✦','손전등','켜진 손전등을 표시해요.'],card:['♫','음악','카드 바깥에서 접어 보세요.']};
+const samples={music:['♫','음악','음악 재생 중이에요. 알약을 누르면 펼쳐져요.'],call:['☎','통화','통화 타이머를 표시해요.'],torch:['✦','손전등','켜진 손전등을 표시해요.'],card:['♫','음악','알약을 다시 누르거나 접기 버튼을 눌러 보세요.']};
 function render(){
   const content=enabled && samples[sample], live=Boolean(content||enabled&&!$('#idle-pref').checked);
   toggle.setAttribute('aria-checked',String(enabled));
@@ -90,6 +90,15 @@ all('[data-sample]').forEach(b=>b.addEventListener('click',()=>{sample=b.dataset
 island.addEventListener('click',()=>{expanded=!expanded;render()});
 $('#fold').addEventListener('click',()=>{expanded=false;render();island.focus()});
 $('#idle-pref').addEventListener('change',render);
+let screen='normal';
+function renderScreen(){
+  const hidden=screen==='protected'||(screen==='fullscreen'&&$('#fullscreen-pref').checked)||(screen==='feed'&&$('#insta-pref').checked);
+  $('#screen-note').textContent=hidden?'이 화면에서는 알약만 숨기고 활동 연결은 유지해요.':'이 화면에서는 활동 중인 알약을 표시해요.';
+  all('[data-screen]').forEach(b=>b.setAttribute('aria-pressed',String(screen===b.dataset.screen)));
+}
+all('[data-screen]').forEach(b=>b.addEventListener('click',()=>{screen=b.dataset.screen;renderScreen()}));
+for(const id of ['#fullscreen-pref','#insta-pref']) $(id).addEventListener('change',renderScreen);
+renderScreen();
 toggle.addEventListener('click',e=>{if(!skipClick||e.detail===0){enabled=!enabled;render()} skipClick=false});
 toggle.addEventListener('pointerdown',e=>{if(e.button===0&&e.isPrimary){swipe={id:e.pointerId,x:e.clientX};skipClick=false;toggle.setPointerCapture(e.pointerId)}});
 toggle.addEventListener('pointermove',e=>{if(e.pointerId!==swipe?.id)return;const dx=e.clientX-swipe.x;if(Math.abs(dx)<5)return;toggle.classList.add('moving');toggle.style.setProperty('--slide',`${clamp((enabled?28:0)+dx,0,28)}px`);toggle.style.setProperty('--stretch','1.16')});
@@ -109,5 +118,6 @@ dpad.addEventListener('pointerup',e=>{if(e.pointerId!==point?.id)return;const dx
 dpad.addEventListener('pointercancel',()=>{point=null;skipDirection=true});
 for(const input of [x,y]){input.addEventListener('input',position);input.addEventListener('change',()=>{input.value=clamp(Number(input.value)||0,Number(input.min),Number(input.max));position()})}
 $('#reset').addEventListener('click',()=>{x.value=0;y.value=28;position()});position();
-all('[data-face]').forEach(b=>b.addEventListener('click',()=>{const face=$('#face');face.className='face';requestAnimationFrame(()=>requestAnimationFrame(()=>face.classList.add(b.dataset.face)));$('#face-note').textContent=b.dataset.face==='ok'?'미리보기 · 인증 성공':'미리보기 · 인증 실패'}));
+let faceFrame;
+all('[data-face]').forEach(b=>b.addEventListener('click',()=>{const face=$('#face');const ok=b.dataset.face==='ok';face.className='face';face.querySelector('use').setAttribute('href',ok?'#access':'#failed');cancelAnimationFrame(faceFrame);faceFrame=requestAnimationFrame(()=>{faceFrame=requestAnimationFrame(()=>face.classList.add(b.dataset.face))});$('#face-note').textContent=ok?'미리보기 · 인증 성공':'미리보기 · 인증 실패'}));
 render();
