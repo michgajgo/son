@@ -44,6 +44,7 @@ class OverlayHost(private val service: IslandAccessibilityService) {
     private var drawn by mutableStateOf<Frame?>(null)
     private var viewport by mutableStateOf<Box?>(null)
     private var verification: Runnable? = null
+    private var finishIdle: (() -> Unit)? = null
     private var resizing = false
     val attached get() = view?.isAttachedToWindow == true
 
@@ -58,15 +59,21 @@ class OverlayHost(private val service: IslandAccessibilityService) {
     }
 
     fun show(base: Pill, measurement: Measurement, state: IslandState, insetsChanged: () -> Unit,
-             misplaced: () -> Unit, actions: Interactions, inApp: Set<String>, noticeApps: List<String>) {
+             misplaced: () -> Unit, actions: Interactions, inApp: Set<String>, noticeApps: List<String>,
+             idleSettled: (() -> Unit)? = null) {
         if (!DeviceGate.supported()) return remove()
         val next = buildScene(base, measurement, state, inApp = inApp, noticeApps = noticeApps,
             cameraAllowed = service.checkSelfPermission(android.Manifest.permission.CAMERA) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED)
-        if (scene == next && attached) return
         val before = scene
         if (before != null && (before.morph.layout.screen != measurement.screen ||
                 view?.let { !it.isAttachedToWindow && it.parent == null } == true)) remove()
+        if (idleSettled!=null && !next.showPill && drawn==next.morph.target && !resizing) {
+            idleSettled()
+            return
+        }
+        finishIdle = idleSettled
+        if (scene == next && attached) return
         scene = next
         val old = view
         if (old != null) {
@@ -100,7 +107,7 @@ class OverlayHost(private val service: IslandAccessibilityService) {
             layoutInDisplayCutoutMode = Params.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             setFitInsetsTypes(0)
             windowAnimations = 0
-            title = "S Island"
+            title = service.getString(com.sisland.app.R.string.app_name)
         }
         params = lp
         root.setOnTouchListener { _, event ->
@@ -127,7 +134,10 @@ class OverlayHost(private val service: IslandAccessibilityService) {
             }) { frame, settled ->
                 if (view === root && scene?.morph == current.morph) {
                     update(root, if (settled) current.surfaceBounds else current.surfaceBounds.union(window), frame)
-                    if (settled) verify(root, frame, misplaced)
+                    if (settled) {
+                        val done = finishIdle?.takeIf { scene?.showPill==false }
+                        if (done!=null) { finishIdle=null; done() } else verify(root,frame,misplaced)
+                    }
                 }
             }
         }
@@ -214,6 +224,7 @@ class OverlayHost(private val service: IslandAccessibilityService) {
         view = null
         owner = null
         params = null
+        finishIdle = null
         scene = null
         drawn = null
         viewport = null

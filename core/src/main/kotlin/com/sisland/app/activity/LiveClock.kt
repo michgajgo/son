@@ -17,7 +17,9 @@ data class ClockReading(val anchorMs: Long, val countdown: Boolean, val paused: 
 
 object LiveClock {
     private val duration = Regex("""(?<![\d:])(?:(\d{1,3}):)?(\d{1,2}):([0-5]\d)(?:[.,]\d{1,3})?(?![\d:])""")
+    private val colon = Regex("""\s*:\s*""")
     private val korean = Regex("""(?<!\d)(?=\d+\s*(?:시간|분|초))(?:(\d{1,3})\s*시간\s*)?(?:(\d{1,2})\s*분\s*)?(?:(\d{1,2})\s*초)?""")
+    private val english = Regex("""(?<![\p{L}\d])(?=\d+\s*(?:h(?:ours?|rs?)?|m(?:in(?:utes?|s)?)?|s(?:ec(?:onds?|s)?)?)\b)(?:(\d{1,3})\s*(?:h(?:ours?|rs?)?)\b\s*)?(?:(\d{1,2})\s*(?:m(?:in(?:utes?|s)?)?)\b\s*)?(?:(\d{1,2})\s*(?:s(?:ec(?:onds?|s)?)?)\b)?""", RegexOption.IGNORE_CASE)
     // Accept only an explicit recorder start countdown. Elapsed "00:03" is not a countdown.
     private val startsIn = Regex("""(?:starts? in|starting in)\s*([1-3])\s*(?:s\b|seconds?\b)|(?<![\d:])([1-3])\s*초\s*(?:후|뒤).*?시작""", RegexOption.IGNORE_CASE)
     fun recordingCountdown(text: String): Int? {
@@ -25,12 +27,23 @@ object LiveClock {
         return (match.groups[1] ?: match.groups[2])?.value?.toIntOrNull()
     }
     fun parseSeconds(text: String): Int? {
-        val normalized = text.replace('：', ':').filterNot { Character.getType(it) == Character.FORMAT.toInt() }
-        val m = duration.find(normalized) ?: korean.find(normalized) ?: return null
+        val normalized = buildString(text.length) {
+            for (ch in text) {
+                if (Character.getType(ch) == Character.FORMAT.toInt()) continue
+                val digit=ch.digitToIntOrNull()
+                append(when {
+                    digit!=null -> '0'+digit
+                    ch=='：' -> ':'
+                    ch.isWhitespace() -> ' '
+                    else -> ch
+                })
+            }
+        }.replace(colon, ":")
+        val m = duration.find(normalized) ?: korean.find(normalized) ?: english.find(normalized) ?: return null
         val (h, min, sec) = m.destructured
         val minutes = min.toIntOrNull() ?: 0
         val seconds = sec.toIntOrNull() ?: 0
-        if (h.isNotEmpty() && minutes >= 60 || seconds >= 60) return null
+        if (h.isEmpty() && min.isEmpty() && sec.isEmpty() || h.isNotEmpty() && minutes >= 60 || seconds >= 60) return null
         return (h.toIntOrNull() ?: 0) * 3600 + minutes * 60 + seconds
     }
     fun format(seconds: Long): String {
@@ -50,6 +63,18 @@ object LiveClock {
         if (paused) return ClockReading(ms, countdown, true)
         val base = elapsed - (wall - posted).coerceIn(0L,604800000L)
         return ClockReading(if (countdown) base + ms else base - ms, countdown)
+    }
+
+    /** Prefer an explicit chronometer; an unmarked `when` is only a last-resort timer deadline. */
+    fun fromNotification(countdown: Boolean, paused: Boolean, wall: Long, elapsed: Long, posted: Long,
+                         stamp: Long, explicitChronometer: Boolean, textSeconds: Int?, previous: ClockReading?,
+                         custom: () -> ClockReading?): ClockReading? {
+        val exact = stamp.takeIf { explicitChronometer && it > 0 && (!countdown || it >= posted-3000L) }
+        return exact?.let { reading(countdown,paused,wall,elapsed,it,null,posted) }
+            ?: reading(countdown,paused,wall,elapsed,null,textSeconds,posted)
+            ?: custom()
+            ?: stamp.takeIf { countdown && it > posted }?.let { reading(true,paused,wall,elapsed,it,null,posted) }
+            ?: preserve(previous,countdown,paused,elapsed)
     }
 
     /** A clock can update its controls without repeating its time in the next notification. */
@@ -80,7 +105,7 @@ object CallActions {
         control == Control.ANSWER || control == Control.DECLINE else control in setOf(Control.END,Control.MUTE,Control.SPEAKER)
     fun clock(label: String): Control? = when(label.trim().lowercase()) {
         "일시정지","일시 정지","일시 중지","pause" -> Control.PAUSE
-        "재개","계속","다시 시작","resume","continue" -> Control.RESUME
+        "재개","계속","계속하기","다시 시작","다시 시작하기","resume","continue" -> Control.RESUME
         "취소","종료","중지","정지","해제","알람 해제","알람 끄기","타이머 취소","cancel","stop","dismiss","dismiss alarm" -> Control.CANCEL
         else -> null
     }

@@ -257,7 +257,7 @@ private fun ShortCard(item: LiveItem, actions: Interactions, perform: (Control) 
                 }
                 Stagger(64) {
                     Text(title(item),color=amber,fontSize=12.sp)
-                    if (item.face != Face.ALARM) Number(timerReadout(item,now),amber,25)
+                    if (item.face != Face.ALARM) TimerNumber(item,now,25)
                 }
             }
             CardStyle.CALL -> {

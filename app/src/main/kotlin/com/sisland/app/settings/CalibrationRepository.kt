@@ -24,39 +24,6 @@ class CalibrationRepository(private val context: Context) {
     private val onboarding = booleanPreferencesKey("onboarded")
     private val options = stringPreferencesKey("options")
     private val backup = stringPreferencesKey("backup")
-    private fun encode(o: Options) = JSONObject().apply {
-        put("preset",o.preset.name); put("side",o.side.name); put("sense",o.sensitivity)
-        put("hide",o.hideText); put("banners",o.banners); put("transparent",o.transparent)
-        put("drift",o.drift); put("fullscreen",o.fullscreen)
-        put("statusStrip",o.cleanStatus); put("lockStatusStrip",o.cleanLockStatus)
-        put("noticeMs",o.noticeMs.bannerRange()); put("eventMs",o.eventMs.bannerRange())
-        put("clock24",o.clock24); put("carrier",o.carrier); put("networkLabel",o.networkLabel)
-        put("ink",o.ink.name)
-        put("torchShortcut",o.torchShortcut); put("referenceEvents",o.referenceEvents)
-        put("showLocked",o.showLocked); put("unlockCheck",o.unlockCheck)
-        put("keyboard",o.hideKeyboard); put("secure",o.secureCapture); put("spectrum",o.spectrum)
-        put("blocked", JSONArray(o.blocked)); put("allowed",JSONArray(o.allowed))
-    }.toString()
-    private fun decode(json: String?): Options = runCatching {
-        val obj = JSONObject(json ?: "{}")
-        fun packages(key: String): Set<String> {
-            val a = obj.optJSONArray(key) ?: return emptySet()
-            return (0 until a.length()).map { a.getString(it) }.toSet()
-        }
-        Options(Preset.valueOf(obj.optString("preset","NORMAL")), Side.valueOf(obj.optString("side","RIGHT")),
-            obj.optInt("sense",100).coerceIn(60,160),obj.optBoolean("hide",true),obj.optBoolean("banners",true),
-            obj.optBoolean("transparent",json==null),obj.optBoolean("drift",true),obj.optBoolean("fullscreen",true),
-            packages("blocked"), packages("allowed"),obj.optBoolean("keyboard",false),
-            obj.optBoolean("secure",false),obj.optBoolean("spectrum",false),
-            cleanStatus=obj.optBoolean("statusStrip",false),showLocked=obj.optBoolean("showLocked",true),
-            unlockCheck=obj.optBoolean("unlockCheck",true),cleanLockStatus=obj.optBoolean("lockStatusStrip",false),
-            noticeMs=obj.optInt("noticeMs",4500).bannerRange(),eventMs=obj.optInt("eventMs",3000).bannerRange(),
-            clock24=obj.optBoolean("clock24",false),carrier=obj.optBoolean("carrier",false),
-            networkLabel=obj.optBoolean("networkLabel",true),
-            torchShortcut=obj.optBoolean("torchShortcut",false),
-            referenceEvents=obj.optBoolean("referenceEvents",obj.optInt("eventMs",3000)==3000),
-            ink=StatusInk.entries.firstOrNull { it.name==obj.optString("ink") } ?: StatusInk.AUTO)
-    }.getOrDefault(Options())
     suspend fun read(): Saved {
         val prefs = context.profiles.data.first()
         val values = mutableMapOf<String, Calibration>()
@@ -64,11 +31,11 @@ class CalibrationRepository(private val context: Context) {
             if (!key.name.startsWith("profile_") || raw !is String) continue
             Calibration.decode(raw)?.let { values[key.name.removePrefix("profile_")] = it }
         }
-        return Saved(prefs[onboarding] ?: false,values,decode(prefs[options]),prefs[backup]!=null)
+        return Saved(prefs[onboarding] ?: false,values,OptionsJson.decode(prefs[options]),prefs[backup]!=null)
     }
     suspend fun save(done: Boolean, changed: Map<String, Calibration>, config: Options) {
         context.profiles.edit { prefs ->
-            prefs[options] = encode(config)
+            prefs[options] = OptionsJson.encode(config)
             if (done) prefs[onboarding] = true
             for ((profile, c) in changed) {
                 prefs[stringPreferencesKey("profile_$profile")] = c.safe().encode()
@@ -89,4 +56,43 @@ class CalibrationRepository(private val context: Context) {
         }
         return read()
     }
+}
+
+/** Each backup keeps the same options JSON string as the current preferences. */
+internal object OptionsJson {
+    fun encode(o: Options) = JSONObject().apply {
+        put("preset",o.preset.name); put("side",o.side.name); put("sense",o.sensitivity)
+        put("hide",o.hideText); put("banners",o.banners); put("transparent",o.transparent)
+        put("drift",o.drift); put("fullscreen",o.fullscreen)
+        put("statusStrip",o.cleanStatus); put("lockStatusStrip",o.cleanLockStatus)
+        put("noticeMs",o.noticeMs.bannerRange()); put("eventMs",o.eventMs.bannerRange())
+        put("clock24",o.clock24); put("carrier",o.carrier); put("networkLabel",o.networkLabel)
+        put("ink",o.ink.name)
+        put("torchShortcut",o.torchShortcut); put("referenceEvents",o.referenceEvents)
+        put("showLocked",o.showLocked); put("unlockCheck",o.unlockCheck)
+        put("keyboard",o.hideKeyboard); put("secure",o.secureCapture); put("spectrum",o.spectrum)
+        put("blocked", JSONArray(o.blocked)); put("allowed",JSONArray(o.allowed))
+        put("dockTransparency",o.dockTransparency.dockTransparencyRange())
+    }.toString()
+    fun decode(json: String?): Options = runCatching {
+        val obj = JSONObject(json ?: "{}")
+        fun packages(key: String): Set<String> {
+            val a = obj.optJSONArray(key) ?: return emptySet()
+            return (0 until a.length()).map { a.getString(it) }.toSet()
+        }
+        Options(Preset.valueOf(obj.optString("preset","NORMAL")), Side.valueOf(obj.optString("side","RIGHT")),
+            obj.optInt("sense",100).coerceIn(60,160),obj.optBoolean("hide",true),obj.optBoolean("banners",true),
+            obj.optBoolean("transparent",json==null),obj.optBoolean("drift",true),obj.optBoolean("fullscreen",true),
+            packages("blocked"), packages("allowed"),obj.optBoolean("keyboard",false),
+            obj.optBoolean("secure",false),obj.optBoolean("spectrum",false),
+            cleanStatus=obj.optBoolean("statusStrip",false),showLocked=obj.optBoolean("showLocked",true),
+            unlockCheck=obj.optBoolean("unlockCheck",true),cleanLockStatus=obj.optBoolean("lockStatusStrip",false),
+            noticeMs=obj.optInt("noticeMs",4500).bannerRange(),eventMs=obj.optInt("eventMs",3000).bannerRange(),
+            clock24=obj.optBoolean("clock24",false),carrier=obj.optBoolean("carrier",false),
+            networkLabel=obj.optBoolean("networkLabel",true),
+            torchShortcut=obj.optBoolean("torchShortcut",false),
+            referenceEvents=obj.optBoolean("referenceEvents",obj.optInt("eventMs",3000)==3000),
+            ink=StatusInk.entries.firstOrNull { it.name==obj.optString("ink") } ?: StatusInk.AUTO,
+            dockTransparency=obj.optInt("dockTransparency",DEFAULT_DOCK_TRANSPARENCY).dockTransparencyRange())
+    }.getOrDefault(Options())
 }

@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -105,7 +107,7 @@ internal fun IslandContent(items: List<LiveItem>, layout: LiveLayout, spectrum: 
                 item.kind == Kind.CALL -> RecordingTrace(Modifier.size(28.dp,12.dp),mint)
                 item.face == Face.TORCH -> Unit
                 item.kind == Kind.MEDIA -> MusicWave(item, spectrum)
-                item.kind == Kind.TIMER && item.face != Face.ALARM -> Number(timerReadout(item,now),amber,14)
+                item.kind == Kind.TIMER && item.face != Face.ALARM -> TimerNumber(item,now,14)
                 item.compactValue(now) != null -> Number(item.compactValue(now)!!,if (starting) Color.White else tint(item),14)
                 item.kind == Kind.PROGRESS -> BreathingDot(tint(item))
             }
@@ -128,7 +130,7 @@ internal fun Badge(item: LiveItem,spectrum: Boolean) {
             Column(horizontalAlignment=Alignment.CenterHorizontally,
                 verticalArrangement=Arrangement.spacedBy(1.dp)) {
                 Ring(item,now,14)
-                Number(timerReadout(item,now),amber,9)
+                TimerNumber(item,now,9)
             }
         }
         Kind.CALL -> Column(horizontalAlignment=Alignment.CenterHorizontally) {
@@ -142,7 +144,16 @@ internal fun Badge(item: LiveItem,spectrum: Boolean) {
     }
 }
 
-internal fun timerReadout(item: LiveItem, now: Long): String = item.compactValue(now) ?: "–:––"
+@Composable
+internal fun TimerNumber(item: LiveItem, now: Long, sp: Int) {
+    val value=item.compactValue(now)
+    val text=value ?: "–:––"
+    // The outline can be moving while the timer ticks. Keep the readout steady within it.
+    BasicText(text,modifier=if (value==null) Modifier.semantics { contentDescription="시간을 확인할 수 없어요" } else Modifier,
+        style=TextStyle(color=amber,fontWeight=FontWeight.SemiBold,
+            fontSize=(if (text.length>5) sp*.81f else sp.toFloat()).sp,fontFeatureSettings="tnum"),
+        maxLines=1,softWrap=false)
+}
 
 private fun tint(item: LiveItem) = when(item.face) {
     Face.INCOMING, Face.CALL -> mint

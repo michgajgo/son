@@ -426,7 +426,11 @@ class IslandController(private val app: Application) {
         val calibration = c.copy(x=c.x+drift)
         val pill = current.measurement?.let { PillBoundsCalculator.calculate(it,calibration,scale) }
         val localPreview = current.preview != null && !current.active && current.permissions.accessibility
-        if (current.authenticating || (!current.visible && !localPreview) || pill == null || !DeviceGate.supported()) {
+        // Only ordinary idle may finish a visual contraction. Protection/permission changes remove the window now.
+        val settleIdle = !current.visible && current.phase==Phase.RUNNING && current.reason==null &&
+            !current.keyguard && current.connected && current.permissions.granted && current.userEnabled &&
+            current.options.transparent && source.host.attached
+        if (current.authenticating || (!current.visible && !localPreview && !settleIdle) || pill == null || !DeviceGate.supported()) {
             source.host.remove()
             return
         }
@@ -436,7 +440,8 @@ class IslandController(private val app: Application) {
             source.host.show(pill, m, current, { if (life?.closed == false) remeasure() },
                 { if (life?.closed == false) stop(Reason.POSITION) else source.host.remove() }, interactions,
                 if (current.preview!=null || current.keyguard) emptySet() else hub?.foregroundKeys(guard?.foreground.orEmpty()).orEmpty(),
-                hub?.noticeApps(current.keyguard).orEmpty())
+                hub?.noticeApps(current.keyguard).orEmpty(),
+                idleSettled=if (settleIdle) ({ if (!current.visible && current.preview==null) source.host.remove() }) else null)
             if (source.host.attached && !localPreview) backoff = 1000L
         } catch (_: RuntimeException) { stop(Reason.WINDOW) }
     }
@@ -494,19 +499,24 @@ class IslandController(private val app: Application) {
         val ok=torch?.set(on,strength)==true
         if (!ok) {
             val granted=app.checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED
-            val text=if (granted) "지금은 손전등을 사용할 수 없어요." else "S 아일랜드 홈에서 손전등 제어를 허용해 주세요."
+            val text=if (granted) "지금은 손전등을 사용할 수 없어요." else "샘손 홈에서 손전등 제어를 허용해 주세요."
             android.widget.Toast.makeText(app,text,android.widget.Toast.LENGTH_SHORT).show()
         }
         return ok
     }
 
     private fun perform(key: String, control: Control, value: Long): Boolean {
+        // Brightness follows a live drag. Keep the guard but avoid rechecking all service
+        // permissions and reopening the torch from a late frame after the card has closed.
+        if (key==TorchState.KEY && control==Control.SEEK) {
+            return current.visible && current.preview==null && !current.keyguard && tracker?.locked()==false &&
+                current.queue.expanded==key && torch?.set(true,value.toInt())==true
+        }
         refresh()
         if (current.preview != null || current.keyguard) return false
         if (key==TorchState.KEY && current.visible) return when (control) {
             Control.CANCEL -> setTorch(false)
             Control.OPEN -> setTorch(!current.torch.on)
-            Control.SEEK -> current.torch.on && setTorch(true,value.toInt())
             else -> false
         }
         val ok = current.visible && tracker?.locked() == false && hub?.perform(key,control,value) == true
@@ -530,6 +540,12 @@ class IslandController(private val app: Application) {
     fun finishSetup() {
         flow.value = current.copy(onboarded = true)
         save()
+    }
+    fun adjustDockTransparency(percent: Int) {
+        val old=current.options
+        val level=percent.dockTransparencyRange()
+        if (current.loaded && old.dockTransparency!=level)
+            flow.value=current.copy(options=old.copy(dockTransparency=level))
     }
     fun options(o: Options) {
         if (current.options.hideKeyboard != o.hideKeyboard) runCatching { guard?.configure(o) }

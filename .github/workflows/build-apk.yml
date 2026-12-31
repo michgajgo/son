@@ -41,7 +41,7 @@ jobs:
           ISLAND_VERSION_CODE: ${{ github.run_number }}
         run: |
           export ISLAND_VERSION_CODE=$((ISLAND_VERSION_CODE + 1000))
-          ./gradlew --no-daemon :core:test :app:assembleDebug
+          ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug
           mkdir -p out
           cp app/build/outputs/apk/debug/app-debug.apk out/SIsland-debug.apk
       - name: Release APK and signature verification
@@ -72,7 +72,8 @@ jobs:
           ./gradlew --no-daemon :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk out/SIsland.apk
           for file in out/*.apk; do
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$file"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$file"
+            sha256sum "$file" | tee -a "$GITHUB_STEP_SUMMARY"
             du -h "$file" >> "$GITHUB_STEP_SUMMARY"
           done
       - uses: actions/upload-artifact@v4
@@ -90,7 +91,9 @@ jobs:
         if: always()
         with:
           name: unit-test-report
-          path: core/build/reports/tests/test/
+          path: |
+            core/build/reports/tests/test/
+            app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: warn
       - name: Android lint
         if: github.event_name == 'pull_request'
@@ -118,7 +121,7 @@ jobs:
         with:
           tag_name: v1.0.0-build.${{ github.run_number }}.${{ github.run_attempt }}
           target_commitish: ${{ github.sha }}
-          name: S 아일랜드 v1.0.0 · ${{ needs.build.outputs.signing }} ${{ github.run_number }}
+          name: 샘손 v1.0.0 · ${{ needs.build.outputs.signing }} ${{ github.run_number }}
           make_latest: true
           fail_on_unmatched_files: true
           files: release/SIsland.apk

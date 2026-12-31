@@ -41,7 +41,7 @@ class GalaxyFloatingTest {
         assertEquals(idle(c),idle(tuned))
         assertTrue(active(tuned).box.width < active(c).box.width)
         assertTrue(active(tuned).box.height > active(c).box.height)
-        assertEquals(13f,active(tuned).box.centerY-active(c).box.centerY,1f)
+        assertEquals(13f,active(tuned).box.centerY-deep.hole!!.centerY,1f)
         assertEquals(active(c),active(c.copy(width=45,height=220,y=80)))
         assertEquals(tuned,Calibration.decode(tuned.encode()))
         assertEquals(6,Calibration.decode("0,4,81,72,100,100,10,160,0,42")!!.floatingTopGap)

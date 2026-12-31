@@ -8,6 +8,9 @@ class Notice(val key: String, val pkg: String, val app: String, val title: Strin
 class Pulse(val type: Mini, val caption: String, val level: Int? = null, val elapsedSec: Long? = null,
             val notice: Notice? = null, val previous: Mini? = null)
 enum class StatusInk { AUTO, WHITE, BLACK }
+const val DEFAULT_DOCK_TRANSPARENCY = 55
+fun Int.dockTransparencyRange() = coerceIn(0,100)
+
 data class Options(val preset: Preset = Preset.NORMAL, val side: Side = Side.RIGHT,
     val sensitivity: Int = 100, val hideText: Boolean = true, val banners: Boolean = true,
     val transparent: Boolean = true, val drift: Boolean = true, val fullscreen: Boolean = true,
@@ -17,7 +20,8 @@ data class Options(val preset: Preset = Preset.NORMAL, val side: Side = Side.RIG
     val unlockCheck: Boolean = true, val cleanLockStatus: Boolean = false,
     val noticeMs: Int = 4500, val eventMs: Int = 3000, val clock24: Boolean = false,
     val carrier: Boolean = false, val networkLabel: Boolean = true, val ink: StatusInk = StatusInk.AUTO,
-    val torchShortcut: Boolean = false, val referenceEvents: Boolean = true) {
+    val torchShortcut: Boolean = false, val referenceEvents: Boolean = true,
+    val dockTransparency: Int = DEFAULT_DOCK_TRANSPARENCY) {
     fun useStatusStrip(locked: Boolean) = if (locked) showLocked && cleanLockStatus else cleanStatus
 
     fun visibility(foreground: String, game: Boolean, barsHidden: Boolean, keyboard: Boolean): Reason? = when {

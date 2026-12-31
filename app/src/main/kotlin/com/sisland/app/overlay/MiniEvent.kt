@@ -17,15 +17,20 @@ import androidx.compose.ui.unit.*
 import com.sisland.app.geometry.LiveLayout
 import com.sisland.app.activity.TorchState
 import com.sisland.app.state.*
+import com.sisland.app.ui.LocalReduceMotion
 import kotlinx.coroutines.delay
 import kotlin.math.*
 
 @Composable
 internal fun LockMark(open: Boolean) {
     val phase = remember { Animatable(0f) }
-    LaunchedEffect(open) {
-        if (open) delay(120)
-        phase.animateTo(if (open) 1f else 0f,spring(.8f,210f))
+    val reduced=LocalReduceMotion.current
+    LaunchedEffect(open,reduced) {
+        val target=if (open) 1f else 0f
+        if (reduced) phase.snapTo(target) else {
+            if (open) delay(120)
+            phase.animateTo(target,spring(.8f,210f))
+        }
     }
     Canvas(Modifier.size(18.dp)) {
         scale(size.minDimension/24f,pivot=Offset.Zero) {
@@ -66,18 +71,22 @@ private fun FlipLabel(before: String, after: String, start: Color, end: Color, p
 
 @Composable
 internal fun TorchContent(on: Boolean, torch: TorchState, caption: String?, closing: Boolean) {
+    val reduced=LocalReduceMotion.current
     var light by remember { mutableFloatStateOf(if (caption==null && on || caption!=null && !on) 1f else 0f) }
     var reveal by remember { mutableFloatStateOf(0f) }
     val fade by animateFloatAsState(if (closing) 0f else 1f,spring(.86f,460f),label="손전등 글자")
     val strength by animateFloatAsState(torch.strength.toFloat()/torch.maximum.coerceAtLeast(1),
         spring(.75f,360f),label="손전등 밝기")
-    LaunchedEffect(on,caption) {
+    LaunchedEffect(on,caption,reduced) {
         val initial=light
-        if (caption==null) {
-            Animatable(initial).animateTo(if (on) 1f else 0f,spring(.75f,360f)) { light=value }
+        if (reduced) {
+            light=if (on) 1f else 0f
+            reveal=1f
+        } else if (caption==null) {
+            Animatable(initial).animateTo(if (on) 1f else 0f,spring(.86f,510f)) { light=value }
         } else {
             reveal=0f
-            Animatable(0f).animateTo(780f,tween(780,easing=LinearEasing)) {
+            Animatable(0f).animateTo(380f,tween(380,easing=LinearEasing)) {
                 light=EventMotion.torch(value,on,initial)
                 reveal=EventMotion.label(value,on)
             }

@@ -15,6 +15,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.*
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -23,6 +26,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sisland.app.*
@@ -54,13 +61,42 @@ class MainActivity : ComponentActivity() {
             }
             fun back() = navigate(if (page == Page.APPS) Page.OPTIONS else Page.HOME)
             BackHandler(page != Page.HOME) { back() }
+            val reduced=rememberReducedMotion()
+            val opaque=rememberOpaqueGlass()
+            @Composable fun PageContent(shown: Page, current: Boolean) {
+                val outgoing=if (current) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        }
+                    }
+                Column(Modifier.fillMaxSize().then(outgoing)) {
+                    when (shown) {
+                        Page.PERMISSIONS -> OnboardingScreen(s,unrestricted,::settings,biometric,issues) {
+                            biometric.cancel()
+                            island.finishSetup()
+                            navigate(Page.HOME)
+                        }
+                        Page.SIZE -> CalibrationScreen(s,island,::refreshPreview,::back,current)
+                        Page.OPTIONS -> OptionsScreen(s,island,section,{ section=it },{ navigate(Page.APPS) },::requestTile)
+                        Page.APPS -> ScrollPage { AppRules(s.options,island::options,::back) }
+                        Page.HOME -> ScrollPage {
+                            HomeScreen(s,island,{ navigate(Page.PERMISSIONS) },{ navigate(Page.SIZE) }) {
+                                section=it
+                                navigate(Page.OPTIONS)
+                            }
+                        }
+                    }
+                }
+            }
             IslandTheme {
                 Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
                     val hasDock=!initial && s.loaded && s.phase!=Phase.UNSUPPORTED
                     val layer=rememberGraphicsLayer()
                     val backdrop=remember(layer) { DockBackdrop(layer) }
+                    val record=hasDock && !opaque && s.options.dockTransparency>0 && Build.VERSION.SDK_INT>=31
                     Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),contentAlignment=Alignment.TopCenter) {
-                        Column(Modifier.widthIn(max=520.dp).fillMaxSize().then(if(hasDock && Build.VERSION.SDK_INT>=31) backdrop.modifier() else Modifier)
+                        Column(Modifier.widthIn(max=520.dp).fillMaxSize().then(if(record) backdrop.modifier() else Modifier)
                             .padding(horizontal=16.dp)) {
                             if (s.saveFailed && s.phase != Phase.UNSUPPORTED) {
                                 Row(verticalAlignment=Alignment.CenterVertically) {
@@ -68,33 +104,25 @@ class MainActivity : ComponentActivity() {
                                     TextButton(onClick=island::save) { Text("다시 시도") }
                                 }
                             }
-                            CompositionLocalProvider(DockSpace provides if(hasDock) 78.dp else 0.dp) {
-                              key(page,initial,s.phase == Phase.UNSUPPORTED) {
+                            CompositionLocalProvider(DockSpace provides (if(hasDock) 78.dp else 0.dp),LocalReduceMotion provides reduced) {
                                 when {
                                     s.phase == Phase.UNSUPPORTED -> ScrollPage { UnsupportedScreen { refreshPreview() } }
                                     !s.loaded -> CircularProgressIndicator(Modifier.padding(20.dp))
-                                    initial || page == Page.PERMISSIONS -> OnboardingScreen(s,unrestricted,::settings,
-                                        biometric,issues) {
-                                        biometric.cancel()
-                                        island.finishSetup()
-                                        navigate(Page.HOME)
-                                    }
-                                    page == Page.SIZE -> CalibrationScreen(s,island,::refreshPreview,::back)
-                                    page == Page.OPTIONS -> OptionsScreen(s,island,section,{ section=it },
-                                        { navigate(Page.APPS) },::requestTile)
-                                    page == Page.APPS -> ScrollPage { AppRules(s.options,island::options,::back) }
-                                    else -> ScrollPage {
-                                        HomeScreen(s,island,{ navigate(Page.PERMISSIONS) },{ navigate(Page.SIZE) }) {
-                                            section=it
-                                            navigate(Page.OPTIONS)
-                                        }
-                                    }
+                                    initial -> PageContent(Page.PERMISSIONS,true)
+                                    reduced -> key(page) { PageContent(page,true) }
+                                    else -> AnimatedContent(page,transitionSpec={
+                                        val direction=if (targetState.ordinal>initialState.ordinal) 1 else -1
+                                        (fadeIn(tween(155)) + slideInHorizontally(spring(.88f,590f)) { direction*it/38 })
+                                            .togetherWith(fadeOut(tween(115)) + slideOutHorizontally(tween(140)) { -direction*it/58 })
+                                            .using(null)
+                                    },label="탭 전환") { shown -> PageContent(shown,shown==page) }
                                 }
-                              }
                             }
                         }
-                        if (hasDock) GlassDock(page,backdrop,::navigate,Modifier.align(Alignment.BottomCenter)
-                            .padding(horizontal=16.dp,vertical=8.dp))
+                        if (hasDock) CompositionLocalProvider(LocalReduceMotion provides reduced) {
+                            GlassDock(page,backdrop,s.options.dockTransparency,opaque,::navigate,
+                                Modifier.align(Alignment.BottomCenter).padding(horizontal=16.dp,vertical=8.dp))
+                        }
                     }
                 }
             }
@@ -134,10 +162,10 @@ class MainActivity : ComponentActivity() {
             Destination.INFO -> emptyList()
         }
         for (intent in choices + info) if (runCatching { startActivity(intent) }.isSuccess) return
-        toast("설정 앱에서 S 아일랜드를 찾아 주세요.")
+        toast("설정 앱에서 샘손을 찾아 주세요.")
     }
     private fun requestTile() {
-        val help = "빠른 설정을 내려 편집에서 S 아일랜드를 추가해 주세요."
+        val help = "빠른 설정을 내려 편집에서 샘손을 추가해 주세요."
         if (Build.VERSION.SDK_INT < 33) { toast(help); return }
         runCatching {
             requireNotNull(getSystemService(StatusBarManager::class.java)).requestAddTileService(

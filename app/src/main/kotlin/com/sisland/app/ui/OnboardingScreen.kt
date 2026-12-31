@@ -33,7 +33,7 @@ internal fun OnboardingScreen(s: IslandState, unrestricted: Boolean, launchSetti
     val p = s.permissions
     val count = listOf(p.accessibility,p.notifications).count { it }
     ScrollPage {
-        Header(if (s.onboarded) "권한·진단" else "S 아일랜드 설정") {
+        Header(if (s.onboarded) "권한·진단" else "샘손 설정") {
             if (s.onboarded) TextButton(onClick=done) { Text("완료") }
         }
         Sheet(gap=14.dp) {

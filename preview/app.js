@@ -4,6 +4,7 @@ const dock = $('#dock');
 const tabs = all('[data-tab]');
 const page = $('#page');
 const root = document.documentElement;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 let index = 0, press = null, suppress = false;
 function slide(i, x) {
@@ -12,6 +13,7 @@ function slide(i, x) {
   tabs.forEach((tab,j)=>tab.classList.toggle('previewing', x !== undefined && i===j));
 }
 function show(i, update = true) {
+  const previous=index;
   index=i;
   for (const [j, tab] of tabs.entries()) {
     if (j===i) tab.setAttribute('aria-current','page'); else tab.removeAttribute('aria-current');
@@ -20,6 +22,12 @@ function show(i, update = true) {
   page.scrollTop=0;
   slide(i);
   if (update) history.replaceState(null,'','#'+tabs[i].dataset.tab);
+  if (previous!==i && !reducedMotion.matches) {
+    const panel=document.getElementById(tabs[i].getAttribute('aria-controls'));
+    panel.getAnimations().forEach(animation=>animation.cancel());
+    panel.animate([{opacity:.62,transform:`translateX(${i>previous?8:-8}px)`},{opacity:1,transform:'none'}],
+      {duration:175,easing:'cubic-bezier(.2,.7,.3,1)'});
+  }
 }
 function fromHash(){show(Math.max(0,tabs.findIndex(tab=>`#${tab.dataset.tab}`===location.hash)),false)}
 addEventListener('hashchange',fromHash);
@@ -69,31 +77,112 @@ dock.addEventListener('lostpointercapture',e=>finish(e,true));
 dock.addEventListener('pointerleave',e=>{if (press && !press.held) finish(e,true)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape' && press)finish({pointerId:press.id},true)});
 
-let enabled=true,sample='idle',expanded=false,swipe=null,skipClick=false;
-const toggle=$('#switch'), island=$('#island');
-const samples={music:['♫','음악','음악 재생 중이에요. 알약을 누르면 펼쳐져요.'],call:['☎','통화','통화 타이머를 표시해요.'],torch:['✦','손전등','켜진 손전등을 표시해요.'],card:['♫','음악','알약을 다시 누르거나 접기 버튼을 눌러 보세요.']};
+let enabled=true,sample='idle',expanded=null,swipe=null,skipClick=false;
+const toggle=$('#switch'), island=$('#island'), bubble=$('#timer-bubble'), card=$('#expanded');
+const wave=$('#wave'), pause=$('#timer-pause');
+const samples={
+  music:['♫','음악','알약을 누르면 음악 카드가 펼쳐져요.'],
+  timer:['◷','타이머','남은 시간이 줄어요. 알약을 눌러 일시정지할 수 있어요.'],
+  pair:['♫','음악','두 활동이 동시에 표시돼요. 오른쪽 타이머를 눌러 보세요.'],
+  call:['☎','통화','통화 시간을 표시해요.'],
+  torch:['✦','손전등','알약을 펼치고 밝기를 위아래로 움직여 보세요.'],
+  card:['♫','음악','알약을 다시 누르거나 접기 버튼을 눌러 보세요.'],
+};
+let remaining=222000, deadline=0, tick;
+const timerSample=()=>sample==='timer'||sample==='pair';
+const timerActive=()=>enabled && timerSample();
+const timerLeft=()=>deadline ? Math.max(0,deadline-performance.now()) : remaining;
+function renderTime() {
+  clearTimeout(tick);
+  if (!timerActive()) return;
+  const left=timerLeft(), secs=Math.ceil(left/1000);
+  const text=`${Math.floor(secs/60).toString().padStart(2,'0')}:${(secs%60).toString().padStart(2,'0')}`;
+  if (sample==='timer') {
+    wave.textContent=text;
+    island.setAttribute('aria-label',`타이머 ${text} ${expanded?'접기':'펼치기'}`);
+  }
+  $('#bubble-time').textContent=text;
+  bubble.setAttribute('aria-label',`분리 타이머 ${text} ${expanded==='timer'?'접기':'펼치기'}`);
+  const timerText=$('#expanded-time');
+  timerText.textContent=text;
+  timerText.setAttribute('aria-label',`남은 시간 ${text}`);
+  pause.disabled=secs===0;
+  pause.textContent=deadline?'일시정지':'계속';
+  if (deadline && secs>0) tick=setTimeout(renderTime,Math.max(20,left-(secs-1)*1000));
+}
 function render(){
   const content=enabled && samples[sample], live=Boolean(content||enabled&&!$('#idle-pref').checked);
+  const opened=Boolean(content && expanded), pair=sample==='pair'&&enabled;
   toggle.setAttribute('aria-checked',String(enabled));
   island.classList.toggle('live',live);island.disabled=!content;
-  island.setAttribute('aria-expanded',String(Boolean(content&&expanded)));
-  $('#expanded').hidden=!(content&&expanded);
-  $('#glyph').textContent=content?.[0] || '';$('#activity-name').textContent=content?.[1]||'';
-  $('#wave').textContent=content ? (sample==='call'?'01:24':sample==='torch'?'켬':'▂▅▇▃') : '';
+  island.classList.toggle('paired',pair);
+  island.classList.toggle('timed',sample==='timer');
+  island.setAttribute('aria-expanded',String(opened && (expanded!=='timer'||sample==='timer')));
+  island.setAttribute('aria-label',content ? `${content[1]} 카드 ${island.getAttribute('aria-expanded')==='true'?'접기':'열기'}` : '활동 카드 열기');
+  bubble.hidden=!pair;
+  bubble.setAttribute('aria-expanded',String(pair && expanded==='timer'));
+  const opening=opened && card.hidden;
+  card.hidden=!opened;
+  $('#timer-controls').hidden=expanded!=='timer';
+  $('#torch-controls').hidden=expanded!=='torch';
+  $('#glyph').textContent=content?.[0] || '';
+  $('#activity-name').textContent=expanded==='timer'?'타이머':content?.[1]||'';
+  $('#activity-hint').textContent=expanded==='torch'?'기기 밝기는 바뀌지 않아요.':'활동 예시';
+  wave.textContent=content ? (sample==='call'?'01:24':sample==='torch'?'켬':'▂▅▇▃') : '';
+  if (opening && !reducedMotion.matches) {
+    card.getAnimations().forEach(animation=>animation.cancel());
+    card.animate([{opacity:.45,transform:'translateY(-5px) scale(.98)'},{opacity:1,transform:'none'}],
+      {duration:180,easing:'cubic-bezier(.16,.8,.3,1)'});
+  }
   $('#tag').textContent=!enabled?'꺼짐':content?'활동 표시':live?'빈 알약':'펀치홀 대기';
   $('#state-title').textContent=!enabled?'꺼져 있어요':content?'활동 중이에요':'대기 중이에요';
   $('#state-note').textContent=!enabled?'스위치를 켜면 활동을 표시해요.':content?'활동이 끝나면 대기 상태로 돌아와요.':'활동이 시작되면 알약이 나타나요.';
   $('#sample-note').textContent=!enabled?'스위치가 꺼져 있어요.':content?.[2] || (live?'대기 중에도 빈 알약을 표시해요.':'활동이 없으면 순정 펀치홀만 남아요.');
   all('[data-sample]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sample===sample)));
+  renderTime();
 }
-all('[data-sample]').forEach(b=>b.addEventListener('click',()=>{sample=b.dataset.sample;expanded=sample==='card';render()}));
-island.addEventListener('click',()=>{expanded=!expanded;render()});
-$('#fold').addEventListener('click',()=>{expanded=false;render();island.focus()});
+all('[data-sample]').forEach(b=>b.addEventListener('click',()=>{
+  if (sample!==b.dataset.sample || !timerLeft()) { remaining=222000; deadline=0; }
+  sample=b.dataset.sample;
+  if (timerSample()&&!deadline&&remaining===222000) deadline=performance.now()+remaining;
+  expanded=sample==='card'?'music':null;
+  render();
+}));
+const toggleCard=kind=>{expanded=expanded===kind?null:kind;render()};
+island.addEventListener('click',()=>toggleCard(sample==='pair'||sample==='card'?'music':sample));
+bubble.addEventListener('click',()=>toggleCard('timer'));
+$('#fold').addEventListener('click',()=>{const trigger=sample==='pair'&&expanded==='timer'?bubble:island;expanded=null;render();trigger.focus()});
+pause.addEventListener('click',()=>{
+  if (deadline) { remaining=timerLeft(); deadline=0; }
+  else deadline=performance.now()+remaining;
+  renderTime();
+});
+const torchLevel=$('#torch-level');
+function renderTorch() {
+  $('#torch-controls').style.setProperty('--beam',String(Number(torchLevel.value)/5));
+  $('#torch-value').textContent=`${torchLevel.value} / 5`;
+}
+torchLevel.addEventListener('input',renderTorch);
+renderTorch();
+const glassLevel=$('#glass-level');
+try { glassLevel.value=localStorage.getItem('samson.preview.dockTransparency') ?? '55'; } catch { /* no storage in this browser */ }
+function renderGlass() {
+  const percent=Number(glassLevel.value);
+  dock.style.setProperty('--transmission',String(percent/100));
+  dock.toggleAttribute('data-opaque',percent===0);
+  $('#glass-value').textContent=`${percent}%`;
+}
+glassLevel.addEventListener('input',()=>{
+  renderGlass();
+  try { localStorage.setItem('samson.preview.dockTransparency',glassLevel.value); } catch { /* still changes live */ }
+});
+renderGlass();
 $('#idle-pref').addEventListener('change',render);
 let screen='normal';
 function renderScreen(){
   const hidden=screen==='protected'||(screen==='fullscreen'&&$('#fullscreen-pref').checked)||(screen==='feed'&&$('#insta-pref').checked);
-  $('#screen-note').textContent=hidden?'이 화면에서는 알약만 숨기고 활동 연결은 유지해요.':'이 화면에서는 활동 중인 알약을 표시해요.';
+  $('#screen-note').textContent=screen==='brief'?'Now Brief는 샘손 활동에 추가하지 않아요. 음악과 타이머는 그대로예요.':
+    hidden?'이 화면에서는 알약만 숨기고 활동 연결은 유지해요.':'이 화면에서는 활동 중인 알약을 표시해요.';
   all('[data-screen]').forEach(b=>b.setAttribute('aria-pressed',String(screen===b.dataset.screen)));
 }
 all('[data-screen]').forEach(b=>b.addEventListener('click',()=>{screen=b.dataset.screen;renderScreen()}));

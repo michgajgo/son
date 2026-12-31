@@ -13,8 +13,8 @@ object EventMotion {
     fun slash(ms: Float) = phase(ms,285,540)
     fun torch(ms: Float, on: Boolean, initial: Float=if (on) 0f else 1f): Float {
         val start=initial.coerceIn(0f,1f)
-        val progress=if (on) phase(ms,200,590) else phase(ms,135,390)
+        val progress=if (on) phase(ms,0,335) else phase(ms,0,200)
         return start+((if (on) 1f else 0f)-start)*progress
     }
-    fun label(ms: Float,on: Boolean) = if (on) phase(ms,425,720) else phase(ms,235,510)
+    fun label(ms: Float,on: Boolean) = if (on) phase(ms,82,365) else phase(ms,55,255)
 }

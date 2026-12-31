@@ -97,9 +97,14 @@ object PillBoundsCalculator {
     const val HEIGHT_DP = 37
     fun compactRadius(height: Int, percent: Int): Float = height * .5f * percent.coerceIn(0,100) / 100f
 
-    // The measured lens is the anchor. fit() applies the user's minimum gap and display limits.
-    fun preferredTop(lens: Box, height: Int, offset: Int): Int =
-        (lens.centerY-height/2f).roundToInt() + offset
+    // The reference activity begins about 10pt from the top (36px on a 1440px display).
+    // Bias automatic placement only a little; fit() still keeps the entire cutout inside.
+    fun preferredTop(s: Screen, lens: Box, height: Int, offset: Int): Int {
+        val centered = (lens.centerY-height/2f).roundToInt()
+        if (offset != 0) return centered + offset
+        val latitude = s.points(5f)
+        return s.points(10f).coerceIn(centered-latitude,centered+latitude)
+    }
 
     fun calculate(m: Measurement, calibration: Calibration, scale: Float = 1f): Pill? {
         val h = m.hole ?: return null
@@ -112,6 +117,6 @@ object PillBoundsCalculator {
             .coerceAtMost(max(h.width,available.roundToInt()))
         val height = max(h.height,(s.px(HEIGHT_DP) * scale * c.height/100f).roundToInt())
         return fit(s,h,s.px(c.floatingTopGap),w,height,cx,
-            preferredTop(h,height,c.y),compactRadius(height,c.round),c.idleTopPx)
+            preferredTop(s,h,height,c.y),compactRadius(height,c.round),c.idleTopPx)
     }
 }

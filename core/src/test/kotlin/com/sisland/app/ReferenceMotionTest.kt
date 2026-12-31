@@ -23,18 +23,19 @@ class ReferenceMotionTest {
             val t = frame/30.0
             return 1-kotlin.math.exp(-w*z*t)*(kotlin.math.cos(w*a*t)+z/a*kotlin.math.sin(w*a*t))
         }
-        assertTrue(sample(3) in 0.62..0.70)
+        assertTrue(sample(3) in 0.69..0.73)
         assertTrue(sample(6) in 0.99..1.02)
         assertTrue(sample(9) in 1.00..1.03)
-        assertTrue((0..30).maxOf { sample(it) } in 1.02..1.04)
-        assertTrue(IslandMotion.CLOSE.damping in .84f.. .88f)
-        assertTrue(IslandMotion.CLOSE.stiffness in 420f..500f)
+        assertTrue((0..30).maxOf { sample(it) } in 1.01..1.02)
+        assertTrue(IslandMotion.CLOSE.damping>IslandMotion.OPEN.damping)
+        assertTrue(IslandMotion.CLOSE.stiffness>IslandMotion.OPEN.stiffness)
     }
 
     @Test fun contentAndDetachmentFollowTheOutline() {
         assertEquals(1f,IslandMotion.exitAlpha(0f),0f)
-        assertEquals(0f,IslandMotion.exitAlpha(.55f),0f)
-        assertEquals(0f,IslandMotion.enterAlpha(.60f),0f)
+        assertEquals(0f,IslandMotion.exitAlpha(.70f),0f)
+        assertEquals(0f,IslandMotion.enterAlpha(.20f),0f)
+        assertTrue(IslandMotion.exitAlpha(.43f)>0f && IslandMotion.enterAlpha(.43f)>0f)
         assertEquals(1f,IslandMotion.enterAlpha(1f),0f)
         val single = shape(1).target
         val split = shape(2)
@@ -43,6 +44,16 @@ class ReferenceMotionTest {
         assertTrue(emerging.width in 1 until split.target.bubble!!.width)
         assertEquals(split.target,split.at(single,1f))
         assertEquals(emerging,shape(1).at(split.at(single,.7f),0f).bubble)
+    }
+
+    @Test fun collapseToTheLensCanBeReversedFromTheInFlightGeometry() {
+        val opened=shape(1,CardStyle.FULL)
+        val closing=opened.lensOnly()
+        assertEquals(m.hole,closing.target.main.box)
+        val inFlight=closing.at(opened.target,.48f)
+        assertEquals(inFlight,opened.at(inFlight,0f))
+        assertEquals(inFlight.main.box,inFlight.main.box.union(m.hole!!))
+        assertEquals(opened.target,opened.at(inFlight,1f))
     }
 
     @Test fun capsuleUsesDensityAndWingsReserveRoomForTheLens() {
@@ -68,7 +79,7 @@ class ReferenceMotionTest {
             assertEquals(252,short.box.height)
             assertEquals(126f,short.radius,0f)
         }
-        assertEquals(Box(30,32,1149,512),shape(1,CardStyle.FULL).target.bounds)
+        assertEquals(Box(30,30,1149,510),shape(1,CardStyle.FULL).target.bounds)
         assertEquals(1074,shape(0,event=Mini.CHARGE).target.bounds.width)
         assertEquals(3000L,Mini.CHARGE.durationMs)
         assertTrue(Mini.UNLOCK.durationMs < Mini.SILENT.durationMs)

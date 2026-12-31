@@ -12,11 +12,11 @@ class GalaxyMotionTest {
         val idle=PillBoundsCalculator.calculate(m,Calibration())!!
         val notice=Morph.make(idle,m,0,false,true,Options(),event=Mini.NOTICE)
         val active=LiveLayout.make(idle,m,1,true)
-        assertEquals(Box(307,13,638,110),idle.box)
-        assertEquals(Box(265,13,679,110),notice.target.main.box)
+        assertEquals(Box(307,24,638,121),idle.box)
+        assertEquals(Box(265,24,679,121),notice.target.main.box)
         assertEquals(48.5f,notice.target.main.radius,.001f)
-        assertEquals(13,active.target.box.top)
-        assertEquals(110,active.target.box.bottom)
+        assertEquals(24,active.target.box.top)
+        assertEquals(121,active.target.box.bottom)
         assertEquals(344.5f,(notice.layout.gapStart+notice.target.main.box.left)/2f,1f)
     }
 
@@ -118,15 +118,16 @@ class GalaxyMotionTest {
     }
 
     @Test fun flashAndSoundLabelsChangeAfterTheIconStartsMoving() {
-        assertEquals(0f,EventMotion.torch(200f,true),0f)
-        val beforeReverse=EventMotion.torch(421f,true)
+        assertEquals(0f,EventMotion.torch(0f,true),0f)
+        assertTrue(EventMotion.torch(32f,true)>0f)
+        val beforeReverse=EventMotion.torch(130f,true)
         assertEquals(beforeReverse,EventMotion.torch(0f,false,beforeReverse),0f)
-        assertTrue(EventMotion.torch(350f,false,beforeReverse)<beforeReverse)
-        assertTrue(EventMotion.torch(450f,true)>EventMotion.label(450f,true))
+        assertTrue(EventMotion.torch(90f,false,beforeReverse)<beforeReverse)
+        assertTrue(EventMotion.torch(160f,true)>EventMotion.label(160f,true))
         assertEquals(1f,EventMotion.torch(800f,true),0f)
-        assertEquals(1f,EventMotion.torch(100f,false),0f)
+        assertEquals(1f,EventMotion.torch(0f,false),0f)
         assertEquals(0f,EventMotion.torch(400f,false),0f)
-        assertTrue(EventMotion.label(400f,false)<1f)
+        assertTrue(EventMotion.label(150f,false)<1f)
         assertEquals(0f,EventMotion.slash(200f),0f)
         assertEquals(1f,EventMotion.slash(600f),0f)
         assertEquals(5100L,Mini.SILENT.dwell(Options(referenceEvents=false,eventMs=5100)))

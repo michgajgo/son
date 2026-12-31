@@ -2,23 +2,21 @@ package com.sisland.app.overlay
 
 import android.os.Build
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box as Container
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposePath
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.hideFromAccessibility
 import com.sisland.app.activity.*
 import com.sisland.app.geometry.*
 import com.sisland.app.state.*
+import com.sisland.app.ui.LocalReduceMotion
+import com.sisland.app.ui.rememberReducedMotion
 import kotlinx.coroutines.CancellationException
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -59,7 +57,9 @@ internal fun buildScene(base: Pill, measurement: Measurement, state: IslandState
     val noticeCard = pulse?.notice!=null && state.pulseExpanded
     val morph = Morph.make(base,measurement,items.size,expanded!=null || noticeCard,pulse!=null,
         state.options.copy(cleanStatus=strip),state.calibration,
-        expanded?.cardStyle() ?: CardStyle.FULL,pulse?.type,torchOnly=items.singleOrNull()?.face==Face.TORCH)
+        expanded?.cardStyle() ?: CardStyle.FULL,pulse?.type,torchOnly=items.singleOrNull()?.face==Face.TORCH).let {
+        if (state.preview==null && state.options.transparent && items.isEmpty() && pulse==null) it.lensOnly() else it
+    }
     val bar = if (strip) maxOf(measurement.statusHeight,measurement.statusInset) else 0
     return Scene(morph,items,expanded,pulse,state.options.sensitivity,state.options.secureCapture,
         passive || (pulse!=null && state.pulseClosing),state.options.spectrum && !passive,bar,measurement.statusInset,state.options,
@@ -80,6 +80,15 @@ private val inactive = Interactions({ _, _, _ -> false }, {}, {})
 // Ignore clock ticks, media progress and torch intensity when deciding to start a new spring.
 private val Scene.identity get() = Triple(items.map { it.key to it.face }, expanded?.key, pulse to pulseExpanded)
 
+private data class Ghost(val scene: Scene, val alpha: Float)
+private class SceneFade(old: Ghost?, val initial: Float) {
+    var leaving by mutableStateOf(old)
+    val playhead = Animatable(if (old==null && initial==1f) 1f else 0f)
+    fun entering() = initial + (1f-initial)*IslandMotion.enterAlpha(playhead.value)
+    fun exit(ghost: Ghost) = ghost.alpha*IslandMotion.exitAlpha(playhead.value)
+}
+private class DrawHistory(var scene: Scene, var fade: SceneFade? = null)
+
 /** One frame drives both the drawing and the overlay window's touch region. */
 @Composable
 internal fun IslandRenderer(
@@ -90,30 +99,50 @@ internal fun IslandRenderer(
 ) {
     val morph = scene.morph
     val target = morph.target
+    val reduced = rememberReducedMotion()
     val outline = remember { android.graphics.Path() }
-    var drawn by remember { mutableStateOf(target) }
-    var previous by remember { mutableStateOf(scene) }
+    var drawn by remember { mutableStateOf(if (scene.previewing || scene.locked || reduced) target else morph.lensOnly().target) }
+    val history = remember { DrawHistory(scene) }
     val frameCallback by rememberUpdatedState(onFrame)
     val busyCallback by rememberUpdatedState(onBusy)
     val errorCallback by rememberUpdatedState(onError)
     val identity = scene.identity
-    val changed = remember(morph, identity, scene.locked, scene.previewing) {
-        previous.identity != identity && previous.locked == scene.locked && previous.previewing == scene.previewing
+    // Snapshot actually visible content. Reopening mid-close must not restore an opaque old card.
+    val fade = remember(identity,scene.locked,scene.previewing,scene.options.hideText,scene.options.secureCapture,reduced) {
+        val previous = history.scene
+        val oldFade = history.fade
+        if (oldFade==null || reduced || scene.locked || previous.locked || previous.previewing!=scene.previewing ||
+            previous.options.hideText!=scene.options.hideText || previous.options.secureCapture!=scene.options.secureCapture) {
+            SceneFade(null,1f)
+        } else {
+            val layer = oldFade.leaving
+            val before = listOfNotNull(Ghost(previous,oldFade.entering()),layer?.let { Ghost(it.scene,oldFade.exit(it)) })
+            val retained = before.firstOrNull { it.scene.identity==identity }?.alpha ?: 0f
+            val leaving = before.filter { ghost ->
+                val old=ghost.scene
+                ghost.alpha>.02f && old.identity!=identity && !old.pulseClosing && (old.card || old.items.isNotEmpty())
+            }.maxByOrNull { it.alpha }
+            SceneFade(leaving,retained)
+        }
     }
-    var outgoing by remember(identity, morph, scene.locked, scene.previewing) {
-        mutableStateOf(previous.takeIf {
-            changed && !it.locked && !scene.locked && !it.pulseClosing && it.options == scene.options &&
-                it.identity != identity && (it.card || it.items.isNotEmpty())
-        }?.copy(passive = true, spectrum = false))
+    val direct = remember(morph,scene.locked,scene.previewing,reduced) {
+        reduced || scene.locked!=history.scene.locked || (scene.previewing && identity==history.scene.identity)
     }
-    SideEffect { previous = scene }
-    val progress = remember(morph, identity, scene.locked, scene.previewing) {
-        Animatable(if (drawn == target && !changed) 1f else 0f)
+    SideEffect { history.scene=scene; history.fade=fade }
+    val motion = when {
+        scene.card -> IslandMotion.OPEN
+        fade.leaving?.scene?.card == true || !scene.showPill -> IslandMotion.CLOSE
+        else -> IslandMotion.COMPACT
     }
-    LaunchedEffect(progress) {
+    LaunchedEffect(fade) {
+        if (fade.playhead.value!=1f) fade.playhead.animateTo(1f,spring(motion.damping,motion.stiffness,visibilityThreshold=.004f)) {
+            if (IslandMotion.exitAlpha(value)==0f) fade.leaving=null
+        }
+        fade.leaving=null
+    }
+    LaunchedEffect(morph,scene.locked,direct) {
         val from = drawn
-        val motion = when {
-            outgoing?.card == true && !scene.card -> IslandMotion.CLOSE
+        val shapeMotion = when {
             scene.card -> IslandMotion.OPEN
             from.main.box.height > target.main.box.height ||
                 (from.main.box.width > target.main.box.width && target.bubble == null) -> IslandMotion.CLOSE
@@ -121,13 +150,10 @@ internal fun IslandRenderer(
             else -> IslandMotion.COMPACT
         }
         try {
-            // During calibration direct manipulation follows the finger without spring lag.
-            val direct = scene.previewing && !changed
-            if (!direct && (from != target || changed)) {
+            if (!direct && from != target) {
                 busyCallback(true)
                 frameCallback(from, false)
-                progress.animateTo(1f, spring(motion.damping, motion.stiffness, visibilityThreshold = .002f)) {
-                    if (IslandMotion.exitAlpha(value) == 0f) outgoing = null
+                Animatable(0f).animateTo(1f,spring(shapeMotion.damping,shapeMotion.stiffness,visibilityThreshold=.003f)) {
                     val frame = morph.at(from, value)
                     if (frame != drawn) {
                         drawn = frame
@@ -135,8 +161,6 @@ internal fun IslandRenderer(
                     }
                 }
             }
-            outgoing = null
-            progress.snapTo(1f)
             drawn = target
             frameCallback(target, true)
         } catch (e: CancellationException) {
@@ -149,11 +173,10 @@ internal fun IslandRenderer(
     }
     var pressure by remember { mutableFloatStateOf(1f) }
     var pull by remember { mutableFloatStateOf(0f) }
-    val visibility by animateFloatAsState(if (scene.showPill) 1f else 0f,
-        spring(IslandMotion.CLOSE.damping, IslandMotion.CLOSE.stiffness), label = "알약 표시")
-    Container(Modifier.fillMaxSize().graphicsLayer { alpha = visibility.coerceIn(0f, 1f) }.drawWithContent {
-        if (visibility <= 0f) return@drawWithContent
+    Container(Modifier.fillMaxSize().drawWithContent {
         val frame = drawn
+        // The body stays opaque OLED black; hiding retracts into the lens without a translucent body.
+        if (!scene.showPill && frame==target) return@drawWithContent
         val b = frame.main.box
         val grid = morph.layout
         val deformed = if (pressure == 1f && pull == 0f) frame else frame.copy(main = PillBoundsCalculator.fit(
@@ -163,20 +186,18 @@ internal fun IslandRenderer(
         drawIsland(deformed, window, outline)
         val path = outline.asComposePath()
         clipPath(path) { this@drawWithContent.drawContent() }
-        if (scene.card) drawPath(path, Color.White.copy(alpha = .08f * progress.value.coerceIn(0f,1f)),
-            style = Stroke(.5.dp.toPx()))
     }) {
-        outgoing?.let { old ->
-            Container(Modifier.fillMaxSize().clearAndSetSemantics {}) {
-                CompositionLocalProvider(LocalLeaving provides true) {
-                    MorphContent(old, window, { drawn }, inactive, { _, _ -> }) {
-                        IslandMotion.exitAlpha(progress.value)
+        CompositionLocalProvider(LocalReduceMotion provides reduced) {
+            fade.leaving?.let { old ->
+                Container(Modifier.fillMaxSize().clearAndSetSemantics { hideFromAccessibility() }) {
+                    CompositionLocalProvider(LocalLeaving provides true) {
+                        MorphContent(old.scene.copy(passive=true,spectrum=false), window, { drawn }, inactive, { _, _ -> }) {
+                            fade.exit(old)
+                        }
                     }
                 }
             }
-        }
-        MorphContent(scene, window, { drawn }, actions, { scale, drag -> pressure = scale; pull = drag }) {
-            if (changed) IslandMotion.enterAlpha(progress.value) else 1f
+            MorphContent(scene, window, { drawn }, actions, { scale, drag -> pressure = scale; pull = drag }, fade::entering)
         }
     }
 }

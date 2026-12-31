@@ -12,6 +12,21 @@ class OneUiTest {
     private fun morph(c: Calibration, count: Int = 3, card: Boolean = false) =
         Morph.make(base,m,count,card,false,Options(),c)
 
+    @Test fun nowBriefIsNotAcceptedEvenViaSystemUiButRealSystemActivitiesRemain() {
+        val system=ActivityPolicy.SYSTEM_UI
+        val brief=ActivityPolicy.NOW_BRIEF
+        val clock="com.sec.android.app.clockpackage"
+        assertTrue(ActivityPolicy.excludesNotification(brief,brief,null,null))
+        assertTrue(ActivityPolicy.excludesNotification(system,brief,"clock",null))
+        assertTrue(ActivityPolicy.excludesNotification(system,system,"Now_Brief",null))
+        assertTrue(ActivityPolicy.excludesNotification(system,system,"timer",brief))
+        assertFalse(ActivityPolicy.excludesNotification(system,system,"timer",clock))
+        assertFalse(ActivityPolicy.excludesNotification(clock,clock,"Now_Brief",null))
+        assertTrue(ActivityPolicy.allows(system,Face.TIMER))
+        assertTrue(ActivityPolicy.allows(system,Face.CALL))
+        assertFalse(ActivityPolicy.allows(system,Face.MUSIC))
+    }
+
     @Test fun keyboardIsOptInAndProtectionStillWins() {
         val options = Options()
         assertFalse(options.secureCapture)

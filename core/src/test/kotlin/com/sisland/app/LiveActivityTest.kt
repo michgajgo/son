@@ -28,7 +28,30 @@ class LiveActivityTest {
         assertEquals(120,LiveClock.parseSeconds("남은 시간 2분"))
         assertEquals(3720,LiveClock.parseSeconds("1시간 2분"))
         assertEquals(63,LiveClock.parseSeconds("남은 시간 \u200e01：03"))
+        assertEquals(63,LiveClock.parseSeconds("남은 시간 ０１ ： ０３"))
+        assertEquals(125,LiveClock.parseSeconds("2 min 5 sec remaining"))
         assertNull(LiveClock.parseSeconds("12:83")); assertNull(LiveClock.parseSeconds("타이머"))
+    }
+    @Test fun oneUiUsesDisplayTimeAndCustomClocksBeforeUnmarkedTimestamps() {
+        val wall=1_000_000L
+        val tick=15_000L
+        fun read(explicit: Boolean=false, paused: Boolean=false, seconds: Int?=null,
+                 previous: ClockReading?=null, stamp: Long=wall+300_000, custom: ClockReading?=null) =
+            LiveClock.fromNotification(true,paused,wall,tick,wall,stamp,explicit,seconds,previous) { custom }
+
+        val samsungView=ClockReading(tick+222_000,true)
+        assertEquals(300L,read(explicit=true,seconds=222,custom=samsungView)!!.seconds(tick))
+        assertEquals(222L,read(seconds=222)!!.seconds(tick))
+        assertEquals(samsungView,read(custom=samsungView))
+        assertEquals(221L,read(custom=samsungView)!!.seconds(tick+1100))
+        val paused=read(paused=true,previous=samsungView)!!
+        assertEquals(222L,paused.seconds(tick+999_999))
+        assertEquals(221L,read(previous=paused,stamp=0)!!.seconds(tick+1000))
+        assertNull(read(stamp=wall))
+        val long=LiveItem("clock",Kind.TIMER,0,face=Face.TIMER,clock=ClockReading(tick+3_783_000,true))
+        assertEquals("1:03:03",long.compactValue(tick))
+        assertEquals("00:00",long.compactValue(tick+9_000_000))
+        assertNull(long.copy(clock=null).compactValue(tick))
     }
     @Test fun pausedTimerIsStationaryAndTextFallbackAccountsForDeliveryAge() {
         val paused = LiveClock.reading(true,true,10000,2000,null,30,5000)!!

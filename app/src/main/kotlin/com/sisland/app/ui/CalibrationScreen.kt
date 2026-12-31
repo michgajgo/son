@@ -73,7 +73,8 @@ private fun FineControl(title: String, value: Int, range: IntRange, unit: String
 }
 
 @Composable
-internal fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () -> Unit, back: () -> Unit) {
+internal fun CalibrationScreen(s: IslandState, controller: IslandController, retry: () -> Unit, back: () -> Unit,
+                               current: Boolean) {
     val context=LocalContext.current
     val density=LocalDensity.current
     var mode by rememberSaveable { mutableStateOf(Preview.IDLE) }
@@ -81,7 +82,7 @@ internal fun CalibrationScreen(s: IslandState, controller: IslandController, ret
     var useOverlay by rememberSaveable { mutableStateOf(true) }
     var reset by rememberSaveable { mutableStateOf(false) }
     val ready=s.accessibilityReady && s.permissions.accessibility && !s.keyguard && !s.authenticating && (!s.active || s.reason==null)
-    val real=ready && useOverlay
+    val real=ready && useOverlay && current
     LifecycleResumeEffect(controller,real) {
         if (real) controller.previewMode(mode)
         onPauseOrDispose { if (real) controller.previewMode(null) }

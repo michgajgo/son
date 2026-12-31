@@ -16,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import com.sisland.app.runtime.IslandController
@@ -85,6 +87,17 @@ internal fun OptionsScreen(s: IslandState, controller: IslandController, section
 private fun StatusOptions(o: Options, controller: IslandController, tile: ()->Unit) {
     val context=LocalContext.current
     Sheet(gap=6.dp) {
+        val percent="${o.dockTransparency}%"
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Title("하단 독 투명도",Modifier.weight(1f))
+            Tag(percent)
+        }
+        IslandSlider("하단 독 투명도",o.dockTransparency.toFloat(),0f..100f,
+            Modifier.semantics { stateDescription=percent },
+            move={ controller.adjustDockTransparency(it.roundToInt()) },finish=controller::save)
+        Detail("0%는 불투명해요. 화면 읽기·고대비 모드에서는 읽기 쉬운 배경을 써요.")
+    }
+    Sheet(gap=6.dp) {
         Title("대기 화면")
         OptionSwitch("활동이 없을 때 알약 숨기기",o.transparent,
             "대기 중에는 펀치홀만 남겨요. 켜 둔 상태바 표시는 유지해요.") {
@@ -93,7 +106,7 @@ private fun StatusOptions(o: Options, controller: IslandController, tile: ()->Un
     }
     Sheet(gap=6.dp) {
         Title("상태바와 잠금화면")
-        OptionSwitch("S 아일랜드 상태바",o.cleanStatus,"카메라 양옆에 시간과 배터리를 표시해요.") { controller.options(o.copy(cleanStatus=it)) }
+        OptionSwitch("샘손 상태바",o.cleanStatus,"카메라 양옆에 시간과 배터리를 표시해요.") { controller.options(o.copy(cleanStatus=it)) }
         if (o.cleanStatus || (o.showLocked && o.cleanLockStatus)) {
             OptionSwitch("24시간제",o.clock24) { controller.options(o.copy(clock24=it)) }
             OptionSwitch("통신사 이름 표시",o.carrier) { controller.options(o.copy(carrier=it)) }
@@ -124,7 +137,7 @@ private fun StatusOptions(o: Options, controller: IslandController, tile: ()->Un
     }
     Sheet {
         Title("빠른 설정")
-        Action("알림창에 S 아일랜드 타일 추가",onClick=tile)
+        Action("빠른 설정에 샘손 추가",onClick=tile)
     }
 }
 

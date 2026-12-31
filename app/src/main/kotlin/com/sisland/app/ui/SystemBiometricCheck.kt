@@ -38,7 +38,7 @@ internal class SystemBiometricCheck(private val activity: Activity, private val 
         hideIsland(true)
         runCatching {
             BiometricPrompt.Builder(activity)
-                .setTitle("S 아일랜드 생체 인증 테스트")
+                .setTitle("샘손 생체 인증 테스트")
                 .setSubtitle("인증 결과는 저장하지 않아요.")
                 .setAllowedAuthenticators(authenticators)
                 .setNegativeButton("취소",activity.mainExecutor) { _, _ ->

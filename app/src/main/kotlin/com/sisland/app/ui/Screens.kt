@@ -108,7 +108,7 @@ internal fun HomeScreen(s: IslandState, controller: IslandController, setup: () 
         s.active && s.reason == null -> Positive
         else -> Muted
     }
-    Header("S 아일랜드") { Tag(state,color,color.copy(alpha=.11f)) }
+    Header("샘손") { Tag(state,color,color.copy(alpha=.11f)) }
     PreviewCard(s)
     Sheet {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -149,7 +149,7 @@ internal fun HomeScreen(s: IslandState, controller: IslandController, setup: () 
         }
     }
     Sheet(gap=2.dp,padding=10.dp) {
-        Shortcut(Glyph.CLOCK,"상태바 · 잠금화면",if (o.cleanStatus) "S 아일랜드 상태바" else "기본 상태바 사용") { options(Section.STATUS) }
+        Shortcut(Glyph.CLOCK,"상태바 · 잠금화면",if (o.cleanStatus) "샘손 상태바" else "기본 상태바 사용") { options(Section.STATUS) }
         val notice = if (!o.banners) "배너 꺼짐" else if (o.hideText) "내용 숨김" else "공개 알림 표시"
         Shortcut(Glyph.BELL,"알림 · 미니 이벤트","$notice · ${o.noticeMs / 1000f}초") { options(Section.NOTICE) }
         Shortcut(Glyph.LOCK,"개인정보 · 앱별 숨김","금융·인증 앱 자동 숨김") { options(Section.SECURITY) }

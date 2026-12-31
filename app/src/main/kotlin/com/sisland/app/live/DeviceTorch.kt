@@ -20,6 +20,7 @@ class DeviceTorch(private val context: Context, private val life: OverlaySession
     private var received=false
     private var defaultLevel=1
     private var observing=false
+    private var turningOff=false
 
     fun watch() {
         if (life.closed || observing) return
@@ -43,6 +44,7 @@ class DeviceTorch(private val context: Context, private val life: OverlaySession
     override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
         if (life.closed || cameraId!=selected) return
         val changed=received && state.on!=enabled
+        turningOff=false
         received=true
         val level=if (enabled && Build.VERSION.SDK_INT>=33 && state.maximum>1)
             runCatching { manager?.getTorchStrengthLevel(cameraId) }.getOrNull() ?: defaultLevel else defaultLevel
@@ -58,6 +60,7 @@ class DeviceTorch(private val context: Context, private val life: OverlaySession
 
     override fun onTorchModeUnavailable(cameraId: String) {
         if (life.closed || cameraId!=selected) return
+        turningOff=false
         state=state.copy(available=false,on=false)
         publish(state,false)
     }
@@ -66,10 +69,14 @@ class DeviceTorch(private val context: Context, private val life: OverlaySession
         val id=selected ?: return false
         val cameras=manager ?: return false
         if (!state.available || life.closed || context.checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) return false
+        if (strength!=null && (!state.on || turningOff || state.maximum<=1 || Build.VERSION.SDK_INT<33)) return false
         return runCatching {
             if (enabled && strength!=null && state.maximum>1 && Build.VERSION.SDK_INT>=33)
                 cameras.turnOnTorchWithStrengthLevel(id,state.level(strength))
-            else cameras.setTorchMode(id,enabled)
+            else {
+                cameras.setTorchMode(id,enabled)
+                turningOff=!enabled
+            }
             true
         }.getOrDefault(false)
     }

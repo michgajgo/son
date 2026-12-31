@@ -18,6 +18,12 @@ data class Frame(val main: Pill, val bubble: Box? = null, val opposite: Box? = n
 }
 
 data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
+    fun lensOnly(): Morph {
+        val lens=layout.lens
+        val pill=Pill(lens,min(lens.width,lens.height)/2f)
+        return copy(layout=layout.copy(target=pill),target=Frame(pill))
+    }
+
     fun at(from: Frame, value: Float, vertical: Float = value): Frame {
         if (value == 1f && vertical == 1f) return target
         val body = layout.between(from.main,value,vertical)

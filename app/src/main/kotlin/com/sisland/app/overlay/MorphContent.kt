@@ -26,6 +26,7 @@ import com.sisland.app.activity.*
 import com.sisland.app.geometry.Box as Bounds
 import com.sisland.app.geometry.Frame
 import com.sisland.app.geometry.PillBoundsCalculator
+import com.sisland.app.ui.LocalReduceMotion
 import kotlinx.coroutines.delay
 import kotlin.math.*
 
@@ -79,12 +80,12 @@ internal val LocalLeaving = compositionLocalOf { false }
 
 @Composable
 internal fun Stagger(wait: Long,content: @Composable RowScope.() -> Unit) {
-    val leaving = LocalLeaving.current
-    val phase = remember { Animatable(if (leaving) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        if (!leaving) {
-            delay(wait)
-            phase.animateTo(1f,spring(.77f,390f))
+    val direct = LocalLeaving.current || LocalReduceMotion.current
+    val phase = remember(direct) { Animatable(if (direct) 1f else 0f) }
+    LaunchedEffect(phase) {
+        if (!direct) {
+            delay(wait.coerceAtMost(45L))
+            phase.animateTo(1f,spring(.85f,530f))
         }
     }
     Row(Modifier.graphicsLayer {
@@ -98,6 +99,7 @@ internal fun Stagger(wait: Long,content: @Composable RowScope.() -> Unit) {
 internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, actions: Interactions,
                           squish: (Float,Float) -> Unit, opacity: () -> Float) {
     val view = LocalView.current
+    val reduced = LocalReduceMotion.current
     val current by rememberUpdatedState(scene)
     val latest by rememberUpdatedState(actions)
     val origin by rememberUpdatedState(window)
@@ -105,13 +107,13 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
     var drag by remember { mutableFloatStateOf(0f) }
     val pressingMain = pressed!=null && (scene.expanded!=null || scene.morph.target.bubble==null ||
         scene.items.firstOrNull()?.key==pressed)
-    val pressScale by animateFloatAsState(if (pressingMain) .96f else 1f,spring(.71f,420f),label="알약 압력")
-    val stretch by animateFloatAsState(if (pressingMain) drag else 0f,spring(.75f,430f),label="알약 당김")
-    SideEffect { squish(pressScale,stretch) }
+    val pressScale by animateFloatAsState(if (pressingMain && !reduced) .97f else 1f,spring(.84f,575f),label="알약 압력")
+    val stretch by animateFloatAsState(if (pressingMain && !reduced) drag else 0f,spring(.88f,570f),label="알약 당김")
+    SideEffect { squish(if (reduced) 1f else pressScale,if (reduced) 0f else stretch) }
     val keepLight=scene.pulse?.type==Mini.TORCH_ON
     val fade by animateFloatAsState(if (scene.pulseClosing && !keepLight) 0f else 1f,spring(.86f,460f),label="알림 닫기")
-    val drop = remember(scene.pulse) { Animatable(if (scene.pulse!=null && !scene.pulseExpanded && !scene.torchBanner) 0f else 1f) }
-    LaunchedEffect(drop) { drop.animateTo(1f,spring(.75f,360f)) }
+    val drop = remember(scene.pulse,reduced) { Animatable(if (!reduced && scene.pulse!=null && !scene.pulseExpanded && !scene.torchBanner) 0f else 1f) }
+    LaunchedEffect(drop) { if (drop.value!=1f) drop.animateTo(1f,spring(.83f,465f)) }
     val ids = scene.items.map { it.key }
     var dismiss by remember(ids,scene.expanded?.key,scene.pulse,scene.touch) { mutableStateOf<Pair<String,Float>?>(null) }
     val exit = remember(ids,scene.expanded?.key,scene.pulse,scene.touch) { Animatable(0f) }
@@ -124,12 +126,12 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
     LaunchedEffect(scene.expanded?.key) {
         val entry=nextSlide
         nextSlide=null
-        slide.snapTo(if (entry!=null && scene.expanded?.key==entry.first) -entry.second else 0f)
-        slide.animateTo(0f,spring(.75f,360f))
+        slide.snapTo(if (!reduced && entry!=null && scene.expanded?.key==entry.first) -entry.second else 0f)
+        if (slide.value!=0f) slide.animateTo(0f,spring(.87f,540f))
     }
     LaunchedEffect(dismiss,exit) {
         val (key,direction) = dismiss ?: return@LaunchedEffect
-        exit.animateTo(1f,spring(.86f,460f,visibilityThreshold=.04f))
+        if (reduced) exit.snapTo(1f) else exit.animateTo(1f,tween(115,easing=FastOutLinearInEasing))
         val active = current
         if (!active.touch || active.pulse!=null) return@LaunchedEffect
         val next=if (active.expanded?.key==key) adjacentPage(active.pages,key,direction) else null
@@ -245,8 +247,8 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
         } else Density((grid*iconScale).coerceAtLeast(.5f))
         @Composable fun Slot(index: Int, bounds: Bounds, id: String?, content: @Composable () -> Unit) {
             val selected = id != null && id == pressed
-            val bounce by animateFloatAsState(if (selected) .96f else 1f,spring(.7f,420f),label="누르기")
-            val released by animateFloatAsState(if (selected) drag else 0f,spring(.8f,310f),label="밀기")
+            val bounce by animateFloatAsState(if (selected && !reduced) .97f else 1f,spring(.85f,550f),label="누르기")
+            val released by animateFloatAsState(if (selected && !reduced) drag else 0f,spring(.88f,510f),label="밀기")
             // Measure contents once at their destination. Layer properties follow the same spring as the outline.
             Layout(content = {
                 CompositionLocalProvider(LocalDensity provides density) {
@@ -272,8 +274,8 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                                 selected -> drag
                                 else -> released
                             }
-                            translationX = b.centerX-window.left-bounds.width/2f+shift*(1-progress)+
-                                (direction*progress+if (page) slide.value else 0f)*travel
+                             translationX = b.centerX-window.left-bounds.width/2f+if (reduced) 0f else (
+                                 shift*(1-progress)+(direction*progress+if (page) slide.value else 0f)*travel)
                             translationY = b.centerY-window.top-bounds.height/2f+(arrival-1f)*bounds.height*.44f
                             val ratio = min(b.width.toFloat()/bounds.width,b.height.toFloat()/bounds.height)
                             val factor = ratio.coerceIn(0f,1.03f)

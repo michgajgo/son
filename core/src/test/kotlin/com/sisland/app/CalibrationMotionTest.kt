@@ -28,13 +28,14 @@ class CalibrationMotionTest {
         assertFalse(presence.retainedPause)
     }
 
-    @Test fun opticalCenterFollowsTheMeasuredPunchHoleAndBothEndsOfTheRadiusSlider() {
+    @Test fun opticalPositionStaysNearTheMeasuredPunchHoleAndRespectsTheRadiusSlider() {
         val screen=Screen(1080,2340,420,0,0)
         val camera=Box(510,32,568,86)
         val measurement=Measurement(screen,camera,103)
         val base=PillBoundsCalculator.calculate(measurement,Calibration())!!
         assertEquals(camera.centerX,base.box.centerX,.5f)
-        assertEquals(camera.centerY,base.box.centerY,.5f)
+        assertTrue(abs(camera.centerY-base.box.centerY)<=screen.points(5f)+.5f)
+        assertEquals(base.box,base.box.union(camera))
         var previous=-1f
         for (percent in 0..100) {
             val pill=PillBoundsCalculator.calculate(measurement,Calibration(round=percent))!!
@@ -46,6 +47,24 @@ class CalibrationMotionTest {
         }
         val manual=PillBoundsCalculator.calculate(measurement,Calibration(idleTopPx=220))!!
         assertEquals(220,manual.box.top)
+    }
+
+    @Test fun theScreenshotMarginIsScaledButManualYAndShallowCutoutsWin() {
+        val screen=Screen(1440,3120,600,0,0)
+        val lens=Box(687,62,753,142)
+        val m=Measurement(screen,lens)
+        val idle=PillBoundsCalculator.calculate(m,Calibration())!!
+        assertEquals(37,idle.box.top)
+        assertEquals(idle.box,idle.box.union(lens))
+        val active=LiveLayout.make(idle,m,1,true).target
+        assertEquals(idle.box.top,active.box.top)
+        val manual=Calibration(idleTopPx=12,activeTopPx=80,expandedTopPx=92)
+        val tuned=PillBoundsCalculator.calculate(m,manual)!!
+        assertEquals(12,tuned.box.top)
+        assertEquals(80,Morph.make(tuned,m,1,false,false,Options(),manual).target.main.box.top)
+        assertEquals(92,Morph.make(tuned,m,1,true,false,Options(),manual).target.main.box.top)
+        val shallow=m.copy(hole=Box(687,0,753,70))
+        assertEquals(0,PillBoundsCalculator.calculate(shallow,Calibration())!!.box.top)
     }
 
     @Test fun flashlightOpensTallAndReturnsToTheSameMeasuredCamera() {

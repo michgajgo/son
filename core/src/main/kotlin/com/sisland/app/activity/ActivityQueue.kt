@@ -4,6 +4,7 @@ enum class Kind { CALL, TIMER, PROGRESS, MEDIA, NOTICE }
 enum class Face { INCOMING, CALL, TIMER, STOPWATCH, ALARM, MUSIC, PROGRESS, RECORD, SCREEN, HOTSPOT, TORCH }
 data class TorchState(val available: Boolean=false, val on: Boolean=false, val strength: Int=1, val maximum: Int=1) {
     fun level(requested: Int) = requested.coerceIn(1,maximum.coerceAtLeast(1))
+    fun sliderLevel(fromTop: Float): Float = 1f+(maximum.coerceAtLeast(1)-1)*(1f-fromTop.coerceIn(0f,1f))
     companion object { const val KEY = "torch" }
 }
 enum class Control { ANSWER, DECLINE, END, PLAY, PAUSE, PREVIOUS, NEXT, SEEK, MUTE, SPEAKER, RESUME, CANCEL, OPEN }

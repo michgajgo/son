@@ -27,41 +27,70 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sisland.app.activity.Control
 import com.sisland.app.activity.TorchState
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @Composable
 internal fun TorchCard(lamp: TorchState, header: Int, actions: Interactions) {
     val view=LocalView.current
     val maximum=lamp.maximum.coerceAtLeast(1)
-    var adjustment by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(lamp.strength) { adjustment=null }
-    val shown=adjustment ?: lamp.strength
-    val strength by animateFloatAsState(shown.toFloat()/maximum,
-        spring(.75f,360f),label="손전등 광량")
+    val adjustable=lamp.available && lamp.on && maximum>1 && !LocalLeaving.current
+    val liveLamp by rememberUpdatedState(lamp)
+    val changes=remember(maximum,adjustable) { Channel<Int>(Channel.CONFLATED) }
+    var drag by remember(changes) { mutableStateOf<Float?>(null) }
+    var requested by remember(changes) { mutableStateOf<Int?>(null) }
+    val dragging=drag!=null
+    val settled by animateFloatAsState((requested ?: lamp.strength).toFloat()/maximum,
+        spring(.90f,540f),label="손전등 광량")
+    val shown=drag?.roundToInt() ?: requested ?: lamp.strength
     val submit by rememberUpdatedState<(Int)->Boolean> { level ->
         actions.perform(TorchState.KEY,Control.SEEK,level.toLong()).also { success ->
             if (success) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
     }
-    val input=if (maximum==1) Modifier else Modifier
+    LaunchedEffect(changes) {
+        for (first in changes) {
+            // Coalesce a burst of motion events into one real camera command per frame.
+            withFrameNanos { }
+            val level=changes.tryReceive().getOrNull() ?: first
+            if (!submit(level) && requested==level) requested=null
+        }
+    }
+    LaunchedEffect(requested,lamp.strength,dragging) {
+        if (requested!=null && !dragging) {
+            if (requested!=lamp.strength) delay(450)
+            requested=null
+        }
+    }
+    fun request(level: Int): Boolean {
+        requested=level
+        return changes.trySend(level).isSuccess
+    }
+    val input=if (!adjustable) Modifier else Modifier
         .semantics {
             contentDescription="손전등 밝기"
             progressBarRangeInfo=ProgressBarRangeInfo(shown.toFloat(),1f..maximum.toFloat(),maximum-2)
             setProgress { value ->
-                submit(lamp.level(value.roundToInt()))
+                if (!value.isFinite()) false else request(lamp.level(value.roundToInt()))
             }
         }
-        .pointerInput(maximum) {
+        .pointerInput(changes) {
             awaitEachGesture {
                 val down=awaitFirstDown()
                 if (size.height<=0) return@awaitEachGesture
+                var last=requested ?: liveLamp.strength
                 fun update(y: Float) {
-                    val level=1+(maximum-1)*(1f-y/size.height).coerceIn(0f,1f)
-                    adjustment=level.roundToInt()
+                    val exact=liveLamp.sliderLevel(y/size.height)
+                    drag=exact
+                    val level=exact.roundToInt()
+                    if (level!=last) {
+                        last=level
+                        request(level)
+                    }
                 }
                 down.consume()
                 update(down.position.y)
-                var completed=false
                 try {
                     while (true) {
                         val event=awaitPointerEvent()
@@ -69,13 +98,10 @@ internal fun TorchCard(lamp: TorchState, header: Int, actions: Interactions) {
                         if (change.isConsumed || event.changes.size!=1) break
                         change.consume()
                         update(change.position.y)
-                        if (!change.pressed) {
-                            completed=adjustment?.let(submit)==true
-                            break
-                        }
+                        if (!change.pressed) break
                     }
                 } finally {
-                    if (!completed) adjustment=null
+                    drag=null
                 }
             }
         }
@@ -89,7 +115,7 @@ internal fun TorchCard(lamp: TorchState, header: Int, actions: Interactions) {
         }
         Canvas(Modifier.fillMaxWidth().weight(1f).then(input)) {
             if (size.width<1f || size.height<1f) return@Canvas
-            val light=strength.coerceIn(0f,1f)
+            val light=((drag ?: requested?.toFloat())?.div(maximum) ?: settled).coerceIn(0f,1f)
             val lampX=center.x
             val lampY=size.height*.78f
             val rayLength=size.height*(.25f+.43f*light)
