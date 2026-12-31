@@ -142,7 +142,7 @@ function render(){
     card.getAnimations().forEach(animation=>animation.cancel());
     card.animate([{opacity:.25,transform:'translateY(-9px) scale(.48,.38)'},
       {opacity:1,transform:'translateY(0) scale(1.015,1)',offset:.8},{opacity:1,transform:'none'}],
-      {duration:265,easing:'cubic-bezier(.16,.8,.3,1)'});
+      {duration:Number($('#open-ms').value),easing:getComputedStyle(root).getPropertyValue('--open-flow').trim() || 'ease-out'});
   }
   $('#tag').textContent=!enabled?'꺼짐':content?'활동 표시':live?'빈 알약':'펀치홀 대기';
   $('#state-title').textContent=!enabled?'꺼져 있어요':content?'활동 중이에요':'대기 중이에요';
@@ -208,6 +208,39 @@ const theme=$('#theme'), dark=matchMedia('(prefers-color-scheme:dark)');
 function setDark(on){root.toggleAttribute('data-dark',on);theme.setAttribute('aria-pressed',String(on));theme.textContent=on?'밝은 화면':'어두운 화면';$('meta[name="theme-color"]').content=on?'#0c0c0e':'#f3f3f5'}
 setDark(dark.matches);theme.addEventListener('click',()=>setDark(!root.hasAttribute('data-dark')));
 const x=$('#x'),y=$('#y'),grid=$('.grid');
+const profiles={normal:['clamp(100px,45%,170px)',84],pro17:['clamp(110px,49%,184px)',92],pro18:['clamp(82px,37%,139px)',70]};
+const flows={smooth:['.22,.63,.3,1','.32,0,.22,1'],even:['.36,.1,.64,.9','.36,.1,.64,.9'],spring:['.24,.68,.34,1.1','.26,.36,.24,1']};
+const lensX=$('#lens-x'),lensY=$('#lens-y'),openMs=$('#open-ms'),closeMs=$('#close-ms');
+let tuning={profile:'normal',flow:'smooth',x:0,y:0,open:360,close:420};
+try {
+  const saved=JSON.parse(localStorage.getItem('samson.preview.motion') || 'null');
+  if (saved && Object.hasOwn(profiles,saved.profile) && Object.hasOwn(flows,saved.flow)) tuning={...tuning,...saved};
+} catch { /* no browser storage */ }
+lensX.value=tuning.x;lensY.value=tuning.y;openMs.value=tuning.open;closeMs.value=tuning.close;
+function tune(){
+  tuning.x=clamp(Number(lensX.value)||0,-24,24);tuning.y=clamp(Number(lensY.value)||0,-24,24);
+  tuning.open=Number(openMs.value);tuning.close=Number(closeMs.value);
+  const [width,gridWidth]=profiles[tuning.profile];
+  root.style.setProperty('--profile-width',width);root.style.setProperty('--grid-width',`${gridWidth}px`);
+  root.style.setProperty('--lens-x',`${tuning.x}px`);root.style.setProperty('--lens-y',`${tuning.y}px`);
+  for(const part of ['open','close']) {
+    root.style.setProperty(`--${part}-ms`,`${tuning[part]}ms`);
+    $(`#${part}-output`).textContent=`${tuning[part]} ms`;
+  }
+  root.style.setProperty('--open-flow',`cubic-bezier(${flows[tuning.flow][0]})`);
+  root.style.setProperty('--close-flow',`cubic-bezier(${flows[tuning.flow][1]})`);
+  for(const key of ['profile','flow']) all(`[data-${key}]`).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[key]===tuning[key])));
+  try { localStorage.setItem('samson.preview.motion',JSON.stringify(tuning)); } catch { /* still changes live */ }
+}
+for(const key of ['profile','flow']) all(`[data-${key}]`).forEach(b=>b.addEventListener('click',()=>{tuning[key]=b.dataset[key];tune()}));
+for(const input of [lensX,lensY,openMs,closeMs]) input.addEventListener('input',tune);
+for(const [input,key] of [[lensX,'x'],[lensY,'y']]) input.addEventListener('change',()=>{input.value=tuning[key];tune()});
+$('#lens-reset').addEventListener('click',()=>{lensX.value=0;lensY.value=0;tune()});
+for(const id of ['#motion-test','#lens-test']) $(id).addEventListener('click',e=>{
+  const button=e.currentTarget,on=button.previousElementSibling.classList.toggle('live');
+  button.setAttribute('aria-pressed',String(on));button.textContent=on?'수축 보기':'펼치기 보기';
+});
+tune();
 function position(){grid.style.setProperty('--x',`${clamp(Number(x.value)||0,-80,80)}px`);grid.style.setProperty('--y',`${clamp(Number(y.value)||0,0,120)*.84}px`)}
 const dpad=$('.dpad'); let point=null, skipDirection=false;
 function step(dx,dy){x.value=clamp(Number(x.value)+dx,-80,80);y.value=clamp(Number(y.value)+dy,0,120);position();const b=$(`[data-step="${dx},${dy}"]`);b.classList.add('flash');setTimeout(()=>b.classList.remove('flash'),190)}

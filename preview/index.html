@@ -58,6 +58,14 @@
       </section>
       <section id="panel-display" class="page" aria-labelledby="tab-display" hidden>
         <header class="page-title"><h2>표시</h2></header>
+        <article class="sheet detail-row" aria-labelledby="motion-title">
+          <h3 id="motion-title">아일랜드 애니메이션</h3><p>펼치기와 수축 시간을 따로 조절해요.</p>
+          <div class="motion-demo" aria-hidden="true"><i class="hole"></i><i class="motion-body"></i></div>
+          <button class="motion-action" id="motion-test" type="button" aria-pressed="false">펼치기 보기</button>
+          <label class="motion-label" for="open-ms">펼치기 시간 <output id="open-output" for="open-ms">360 ms</output></label><input id="open-ms" name="open-ms" type="range" min="180" max="720" step="30" value="360" autocomplete="off">
+          <label class="motion-label" for="close-ms">닫기·수축 시간 <output id="close-output" for="close-ms">420 ms</output></label><input id="close-ms" name="close-ms" type="range" min="180" max="720" step="30" value="420" autocomplete="off">
+          <div class="samples" aria-label="애니메이션 흐름"><button type="button" data-flow="smooth" aria-pressed="true">부드럽게</button><button type="button" data-flow="even" aria-pressed="false">균일하게</button><button type="button" data-flow="spring" aria-pressed="false">탄력 있게</button></div>
+        </article>
         <article class="sheet detail-row glass-setting"><label for="glass-level"><b>하단 독 투명도</b><output id="glass-value" for="glass-level">55%</output></label><input id="glass-level" name="glass-level" type="range" min="0" max="100" value="55" autocomplete="off"><p>0%는 불투명해요. 이 예시는 브라우저에만 저장돼요.</p></article>
         <article class="sheet detail-row accent"><h3>필요할 때만</h3><p>알약이 보이는 상황을 선택하세요.</p></article>
         <article class="sheet settings"><label><span><b>활동이 없을 때 알약 숨기기</b><small>대기 중에는 순정 펀치홀만 보여요.</small></span><input id="idle-pref" type="checkbox" checked></label><label><span><b>전체 화면·게임에서 숨기기</b><small>전체 화면을 가리지 않아요.</small></span><input type="checkbox" id="fullscreen-pref" checked></label><label><span><b>인스타그램에서 숨기기</b><small>앱별 숨김 설정의 예시예요.</small></span><input type="checkbox" id="insta-pref"></label></article>
@@ -68,9 +76,15 @@
       </section>
       <section id="panel-size" class="page" aria-labelledby="tab-size" hidden>
         <header class="page-title"><h2>크기와 위치</h2></header>
+        <article class="sheet detail-row"><h3>다이나믹 아일랜드 크기</h3><p>참고 영상의 느낌을 적용한 크기예요.</p><div class="samples" aria-label="다이나믹 아일랜드 크기"><button type="button" data-profile="normal" aria-pressed="true">추천 비율</button><button type="button" data-profile="pro17" aria-pressed="false">17 프로</button><button type="button" data-profile="pro18" aria-pressed="false">18 프로</button></div></article>
         <article class="sheet nudge-stage"><div class="grid" aria-hidden="true"><i></i></div><p>방향키나 숫자로 움직여 보세요.</p></article>
         <article class="sheet position"><div class="dpad" aria-label="위치 방향키"><button data-step="0,-1" aria-label="위로 1px">↑</button><button data-step="-1,0" aria-label="왼쪽으로 1px">←</button><span aria-hidden="true"></span><button data-step="1,0" aria-label="오른쪽으로 1px">→</button><button data-step="0,1" aria-label="아래로 1px">↓</button></div><div class="axes"><label>X <input id="x" name="x" type="number" min="-80" max="80" value="0"></label><label>Y <input id="y" name="y" type="number" min="0" max="120" value="28"></label><button id="reset" type="button">정렬 복원</button></div></article>
         <article class="sheet detail-row"><h3>기본 높이 36dp</h3><p>실제 앱에서는 기본·활동·확장 위치를 따로 저장해요.</p></article>
+        <article class="sheet detail-row"><h3>펀치홀 수축 위치</h3><p>링은 알약이 마지막에 모이는 지점이에요. 카메라 위치는 그대로예요.</p><div id="lens-demo" class="motion-demo" aria-hidden="true"><i class="hole"></i><i class="motion-body"></i><i class="lens-guide"></i></div>
+          <button class="motion-action" id="lens-test" type="button" aria-pressed="false">펼치기 보기</button>
+          <div class="lens-fields"><label for="lens-x">수축 위치 X <input id="lens-x" name="lens-x" type="number" min="-24" max="24" value="0" autocomplete="off"></label><label for="lens-y">수축 위치 Y <input id="lens-y" name="lens-y" type="number" min="-24" max="24" value="0" autocomplete="off"></label></div>
+          <button class="motion-action" id="lens-reset" type="button">카메라 중심으로 복원</button>
+        </article>
       </section>
       <section id="panel-access" class="page" aria-labelledby="tab-access" hidden>
         <header class="page-title"><h2>권한</h2></header>

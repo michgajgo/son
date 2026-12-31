@@ -13,8 +13,9 @@ data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, v
         if (x==1f && y==1f) return target
         fun mix(a: Int, b: Int, t: Float) = (a+(b-a)*t).roundToInt()
         val a = from.box
-        val box = Box(mix(a.left,lens.left,x),mix(a.top,lens.top,y),
-            mix(a.right,lens.right,x),mix(a.bottom,lens.bottom,y))
+        val end=target.box
+        val box = Box(mix(a.left,end.left,x),mix(a.top,end.top,y),
+            mix(a.right,end.right,x),mix(a.bottom,end.bottom,y))
         val cap = min(box.width,box.height)/2f
         val round = (from.radius/(min(a.width,a.height)/2f)).coerceIn(0f,1f)
         val flat = (1f-x/.72f).coerceIn(0f,1f)
@@ -60,7 +61,7 @@ data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, v
     companion object {
         fun make(base: Pill, m: Measurement, count: Int, interactive: Boolean,
                  calibration: Calibration = Calibration(), scale: Float = 1f, split: Boolean = false, eventWidth: Float? = null,
-                 torchOnly: Boolean = false): LiveLayout {
+                 torchOnly: Boolean = false, widthScale: Float = 1f): LiveLayout {
             val s = m.screen
             val h = requireNotNull(m.hole)
             val c = calibration.safe()
@@ -77,7 +78,7 @@ data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, v
                 else -> 216f
             }
             val desired = if (eventWidth != null) s.points(eventWidth).toFloat() else
-                (end-start + (s.points(reference)-(end-start)).coerceAtLeast(0)*(c.wings/100f)) * scale * c.activeWidth/100f
+                (end-start + (s.points(reference)-(end-start)).coerceAtLeast(0)*(c.wings/100f)) * scale * widthScale * c.activeWidth/100f
             val height = max(h.height,(s.px(PillBoundsCalculator.HEIGHT_DP) * scale * c.activeHeight/100f).roundToInt())
             val body = PillBoundsCalculator.fit(s,h,gap,desired.roundToInt(),height,h.centerX+c.x,
                 PillBoundsCalculator.preferredTop(s,h,height,c.activeY),PillBoundsCalculator.compactRadius(height,c.round),c.activeTopPx)

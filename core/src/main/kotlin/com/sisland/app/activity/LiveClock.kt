@@ -1,17 +1,22 @@
 package com.sisland.app.activity
 
 /** Monotonic anchor: wall-clock changes never make a live interval jump. */
-data class ClockReading(val anchorMs: Long, val countdown: Boolean, val paused: Boolean = false) {
+data class ClockReading(val anchorMs: Long, val countdown: Boolean, val paused: Boolean = false,
+                        val androidCountdown: Boolean = false) {
     fun seconds(elapsed: Long): Long = when {
         paused -> anchorMs
         countdown -> anchorMs - elapsed
         else -> elapsed - anchorMs
-    }.coerceAtLeast(0).let { if (countdown) (it + 999) / 1000 else it / 1000 }
+    }.coerceAtLeast(0).let { (it + if (countdown) { if (androidCountdown) 1 else 999 } else 0) / 1000 }
 
     fun nextDelay(elapsed: Long): Long {
         val diff = if (countdown) anchorMs - elapsed else elapsed - anchorMs
         if (paused || (countdown && diff <= 0)) return 0
-        return if (countdown) (diff - 1) % 1000 + 1 else 1000 - Math.floorMod(diff, 1000L)
+        return when {
+            countdown && androidCountdown -> if (seconds(elapsed)==0L) 0 else (diff+1)%1000+1
+            countdown -> (diff-1)%1000+1
+            else -> 1000-Math.floorMod(diff,1000L)
+        }
     }
 }
 
@@ -87,6 +92,29 @@ object LiveClock {
             ?: preserve(previous,countdown,paused,elapsed)
     }
 
+    /** Timer titles and some paused chips keep the original duration instead of a fresh reading. */
+    fun nativeTimer(paused: Boolean, wall: Long, now: Long, posted: Long, stamp: Long, explicit: Boolean,
+                    seconds: Int?, previous: ClockReading?, chip: ClockReading?): ClockReading? {
+        val old=previous?.takeIf { it.countdown }
+        val age=(wall-posted).coerceIn(0L,1500L)
+        if (paused) {
+            return preserve(old,true,true,now-age)
+                ?: reading(true,true,wall,now,null,seconds,posted)
+        }
+        val incoming=chip?.takeIf { it.countdown }?.copy(androidCountdown=true)
+            ?: stamp.takeIf { explicit && it>posted }?.let {
+                reading(true,false,wall,now,it,null,posted)?.copy(androidCountdown=true)
+            }
+            ?: reading(true,false,wall,now,null,seconds,posted)
+            ?: stamp.takeIf { it>posted }?.let { reading(true,false,wall,now,it,null,posted) }
+        val carried=preserve(old,true,false,if (old?.paused==true) now-age else now)
+        // Never jump back to the duration in the paused (or newly resumed) notification.
+        if (incoming==null || (carried!=null && carried.seconds(now)>0L &&
+                (old?.paused==true || seconds!=null && chip==null && !explicit) &&
+                incoming.seconds(now)>carried.seconds(now)+1)) return carried
+        return incoming
+    }
+
     /** A clock can update its controls without repeating its time in the next notification. */
     fun preserve(previous: ClockReading?, countdown: Boolean, paused: Boolean, now: Long): ClockReading? {
         if (previous == null || previous.countdown != countdown) return null
@@ -98,7 +126,7 @@ object LiveClock {
             countdown -> now + millis
             else -> now - millis
         }
-        return ClockReading(anchor, countdown, paused)
+        return previous.copy(anchorMs=anchor,paused=paused)
     }
 }
 

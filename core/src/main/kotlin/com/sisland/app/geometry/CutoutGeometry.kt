@@ -27,25 +27,28 @@ data class Calibration(
     val floatingTopGap: Int = 4, val activeWidth: Int = 100, val activeHeight: Int = 100,
     val activeY: Int = 0,
     // Absolute display pixels. -1 keeps the previous automatic, lens-safe placement.
-    val idleTopPx: Int = -1, val activeTopPx: Int = -1, val expandedTopPx: Int = -1
+    val idleTopPx: Int = -1, val activeTopPx: Int = -1, val expandedTopPx: Int = -1,
+    val lensX: Int = 0, val lensY: Int = 0
 ) {
     fun safe() = Calibration(x.coerceIn(-80,80), y.coerceIn(-80,80), width.coerceIn(40,260),
         height.coerceIn(40,260), round.coerceIn(0,100), wings.coerceIn(40,200),
         margin.coerceIn(0,40), cardHeight.coerceIn(120,280), top.coerceIn(0,24), corner.coerceIn(20,52),
         floatingTopGap.coerceIn(0,20), activeWidth.coerceIn(40,260), activeHeight.coerceIn(40,260), activeY.coerceIn(-80,80),
-        idleTopPx.coerceIn(-1,32767),activeTopPx.coerceIn(-1,32767),expandedTopPx.coerceIn(-1,32767))
+        idleTopPx.coerceIn(-1,32767),activeTopPx.coerceIn(-1,32767),expandedTopPx.coerceIn(-1,32767),
+        lensX.coerceIn(-LENS_ADJUST,LENS_ADJUST),lensY.coerceIn(-LENS_ADJUST,LENS_ADJUST))
 
     fun encode() = listOf(x,y,width,height,round,wings,margin,cardHeight,top,corner,
-        floatingTopGap,activeWidth,activeHeight,activeY,idleTopPx,activeTopPx,expandedTopPx).joinToString(",")
+        floatingTopGap,activeWidth,activeHeight,activeY,idleTopPx,activeTopPx,expandedTopPx,lensX,lensY).joinToString(",")
 
     companion object {
+        const val LENS_ADJUST = 24
         fun decode(raw: String): Calibration? {
             val p = raw.split(',').map { it.toIntOrNull() ?: return null }
             return when (p.size) {
-                5,10,14,17 -> Calibration(p[0],p[1],p[2],p[3],p[4],p.getOrElse(5){100},p.getOrElse(6){10},
+                5,10,14,17,19 -> Calibration(p[0],p[1],p[2],p[3],p[4],p.getOrElse(5){100},p.getOrElse(6){10},
                     p.getOrElse(7){160},p.getOrElse(8){0},p.getOrElse(9){42},p.getOrElse(10){6},
                     p.getOrElse(11){p[2]},p.getOrElse(12){p[3]},p.getOrElse(13){p[1]},
-                    p.getOrElse(14){-1},p.getOrElse(15){-1},p.getOrElse(16){-1})
+                    p.getOrElse(14){-1},p.getOrElse(15){-1},p.getOrElse(16){-1},p.getOrElse(17){0},p.getOrElse(18){0})
                 else -> null
             }?.safe()
         }
@@ -53,6 +56,13 @@ data class Calibration(
 }
 data class Pill(val box: Box, val radius: Float, val manualY: Boolean = false)
 data class Measurement(val screen: Screen, val hole: Box?, val statusInset: Int = 0) {
+    fun retractLens(c: Calibration): Box {
+        val lens=requireNotNull(hole)
+        val limit=Calibration.LENS_ADJUST
+        val dx=c.lensX.coerceIn(-limit,limit).coerceIn(-lens.left,screen.width-lens.right)
+        val dy=c.lensY.coerceIn(-limit,limit).coerceIn(-lens.top,screen.height-lens.bottom)
+        return Box(lens.left+dx,lens.top+dy,lens.right+dx,lens.bottom+dy)
+    }
     val statusHeight: Int get() {
         val band = max(statusInset, (hole?.centerY ?: 0f).roundToInt()+screen.points(21f))
         return band.coerceIn(0,min(screen.height.coerceAtLeast(0),screen.points(64f).coerceAtLeast(0)))
@@ -115,14 +125,14 @@ object PillBoundsCalculator {
         return s.points(10f).coerceIn(centered-latitude,centered+latitude)
     }
 
-    fun calculate(m: Measurement, calibration: Calibration, scale: Float = 1f): Pill? {
+    fun calculate(m: Measurement, calibration: Calibration, scale: Float = 1f, widthScale: Float=1f): Pill? {
         val h = m.hole ?: return null
         val s = m.screen
         if (!s.portrait || !h.inside(s)) return null
         val c = calibration.safe()
         val cx = h.centerX+c.x
         val available = 2f*min(cx,s.width-cx)
-        val w = (s.px(IDLE_WIDTH_DP) * scale * c.width/100f).roundToInt()
+        val w = (s.px(IDLE_WIDTH_DP) * scale * widthScale * c.width/100f).roundToInt()
             .coerceAtMost(max(h.width,available.roundToInt()))
         val height = max(h.height,(s.px(HEIGHT_DP) * scale * c.height/100f).roundToInt())
         return fit(s,h,s.px(c.floatingTopGap),w,height,cx,

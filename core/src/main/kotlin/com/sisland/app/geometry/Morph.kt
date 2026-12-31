@@ -17,23 +17,28 @@ data class Frame(val main: Pill, val bubble: Box? = null, val opposite: Box? = n
     }
 }
 
-data class Morph(val layout: LiveLayout, val target: Frame, val header: Int, val nativeInset: Int = 0) {
+data class Morph(val layout: LiveLayout, val target: Frame, val header: Int, val nativeInset: Int = 0,
+                 val endLens: Box = layout.lens, val lensTarget: Boolean = false) {
     fun preservingStatus(inset: Int): Morph {
         val safe=StatusLanes.clearNative(layout.screen,inset,target)
         return copy(layout=layout.copy(target=safe.main),target=safe,nativeInset=inset)
     }
 
     fun lensOnly(): Morph {
-        val lens=layout.lens
+        val lens=endLens
         val pill=Pill(lens,min(lens.width,lens.height)/2f)
-        return copy(layout=layout.copy(target=pill),target=Frame(pill))
+        return copy(layout=layout.copy(target=pill),target=Frame(pill),lensTarget=true)
     }
 
     fun at(from: Frame, value: Float, vertical: Float = value): Frame {
         if (value == 1f && vertical == 1f) return target
         if (value == 0f && vertical == 0f) return from
-        val body = if (target.main.box==layout.lens) layout.intoLens(from.main,value,vertical)
-            else layout.between(from.main,value,vertical)
+        val body = when {
+            lensTarget -> layout.intoLens(from.main,value,vertical)
+            from.main.box==endLens && endLens!=layout.lens ->
+                layout.copy(target=from.main).intoLens(target.main,1f-value,1f-vertical)
+            else -> layout.between(from.main,value,vertical)
+        }
         val f = value.coerceIn(0f,1f)
         fun dock(main: Box, bubble: Box): Box {
             val inset = min(main.width,main.height)/2
@@ -66,7 +71,9 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int, val
             val c = calibration.safe()
             val h = requireNotNull(m.hole)
             val raw = LiveLayout.make(base,m,if (mini) 1 else count.coerceAtMost(1),!mini,c,opts.preset.scale,
-                split=count>1 && !mini,eventWidth=event?.widthPoints,torchOnly=torchOnly)
+                split=count>1 && !mini,eventWidth=event?.widthPoints,torchOnly=torchOnly,widthScale=opts.preset.widthScale)
+            val end=m.retractLens(c)
+            fun morph(layout: LiveLayout,frame: Frame,header: Int) = Morph(layout,frame,header,endLens=end)
             // By default grow down from the activity. Explicit card Y overrides the shared anchor.
             val top = if (c.top == 0) raw.target.box.top else s.px(c.top).coerceIn(0,h.top)
             val manual = when {
@@ -80,14 +87,14 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int, val
             if (event == Mini.UNLOCK_CHECK) {
                 val size = s.points(126f).coerceIn(1,min(s.width,s.height))
                 val tile = PillBoundsCalculator.fit(s,h,raw.minTop,size,size,h.centerX,s.points(4f),s.points(35f).toFloat(),c.activeTopPx)
-                return Morph(raw.copy(target=tile),Frame(tile),header(tile))
+                return morph(raw.copy(target=tile),Frame(tile),header(tile))
             }
             if (expanded && style==CardStyle.TORCH) {
                 val width=s.points(196f)
                 val height=s.points(228f)
                 val body=PillBoundsCalculator.fit(s,h,0,width,height,h.centerX,top,
                     corner,manual)
-                return Morph(raw.copy(target=body,minTop=0),Frame(body),header(body))
+                return morph(raw.copy(target=body,minTop=0),Frame(body),header(body))
             }
             if ((expanded && style!=CardStyle.FULL) || event==Mini.SAVED) {
                 val left = s.points(10f).coerceIn(0,(s.width-1)/2)
@@ -95,16 +102,16 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int, val
                 val height = s.points(84f).coerceIn(1,s.height)
                 val body = PillBoundsCalculator.fit(s,h,0,s.width-2*left,height,s.width/2f,y,if (expanded) corner else height/2f,
                     if (expanded) manual else c.activeTopPx)
-                return Morph(raw.copy(target=body),Frame(body),header(body))
+                return morph(raw.copy(target=body),Frame(body),header(body))
             }
             if (expanded) {
                 val left = s.px(c.margin).coerceIn(0,(s.width-1)/2)
                 val height = s.px(c.cardHeight).coerceIn(1,s.height)
                 val body = PillBoundsCalculator.fit(s,h,0,s.width-2*left,height,s.width/2f+c.x,top,corner,manual)
-                return Morph(raw.copy(target=body,minTop=0),Frame(body),header(body))
+                return morph(raw.copy(target=body,minTop=0),Frame(body),header(body))
             }
             val header = header(raw.target)
-            if (mini || count < 2) return Morph(raw,Frame(raw.target),header)
+            if (mini || count < 2) return morph(raw,Frame(raw.target),header)
             val b = raw.target.box
             val gap = max(1,s.points(7f))
             val d = b.height
@@ -117,9 +124,9 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int, val
                 cluster.bounds.right <= s.width-s.points(76f))
             if (s.width >= s.px(240) && fits && (count >= 3 || opts.side != Side.NONE) &&
                 second.inside(s) && third?.inside(s) != false)
-                return Morph(raw,cluster,header)
-            val merged = LiveLayout.make(base,m,count,true,c,opts.preset.scale)
-            return Morph(merged,Frame(merged.target),header)
+                return morph(raw,cluster,header)
+            val merged = LiveLayout.make(base,m,count,true,c,opts.preset.scale,widthScale=opts.preset.widthScale)
+            return morph(merged,Frame(merged.target),header)
         }
     }
 }

@@ -451,7 +451,7 @@ class IslandController(private val app: Application) {
         val scale = current.options.preset.scale
         val drift = if (current.preview == null && current.options.drift && current.queue.ordered.isEmpty()) current.drift else 0
         val calibration = c.copy(x=c.x+drift)
-        val pill = current.measurement?.let { PillBoundsCalculator.calculate(it,calibration,scale) }
+        val pill = current.measurement?.let { PillBoundsCalculator.calculate(it,calibration,scale,current.options.preset.widthScale) }
         val localPreview = current.preview != null && !current.active && current.permissions.accessibility
         // Only ordinary idle may finish a visual contraction. Protection/permission changes remove the window now.
         val settleIdle = !current.visible && current.phase==Phase.RUNNING && current.reason==null &&

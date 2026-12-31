@@ -21,6 +21,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import com.sisland.app.runtime.IslandController
+import com.sisland.app.geometry.MotionFlow
+import com.sisland.app.geometry.MotionSettings
 import com.sisland.app.settings.Maintenance
 import com.sisland.app.state.*
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +69,7 @@ internal fun OptionsScreen(s: IslandState, controller: IslandController, section
             when (section) {
                 Section.STATUS -> StatusOptions(o,controller,tile)
                 Section.NOTICE -> NoticeOptions(o,controller)
-                Section.SHAPE -> ShapeOptions(o,controller)
+                Section.SHAPE -> ShapeOptions(s,controller)
                 Section.SECURITY -> SecurityOptions(s,controller,apps,nearby,
                     { if (Build.VERSION.SDK_INT >= 31) permit.launch(Manifest.permission.BLUETOOTH_CONNECT) },
                     { audioAccess.launch(Manifest.permission.RECORD_AUDIO) },{ confirm=it })
@@ -200,13 +202,29 @@ private fun NoticeOptions(o: Options, controller: IslandController) {
 }
 
 @Composable
-private fun ShapeOptions(o: Options, controller: IslandController) {
+private fun ShapeOptions(s: IslandState, controller: IslandController) {
+    val o=s.options
     val context = LocalContext.current
     val requestTorch = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             controller.refreshTorchAccess()
             controller.options(controller.state.value.options.copy(torchShortcut=true,transparent=false))
         } else android.widget.Toast.makeText(context,"앱 정보에서 카메라 권한을 허용해 주세요.",android.widget.Toast.LENGTH_SHORT).show()
+    }
+    Sheet(gap=6.dp) {
+        Title("아일랜드 애니메이션")
+        Detail("값이 클수록 천천히 움직여요. 시스템에서 애니메이션을 끈 경우 바로 전환돼요.")
+        MotionPreview(s)
+        MotionSpeed("펼치기 시간",o.motion.openMs) { value ->
+            controller.options(controller.state.value.options.let { it.copy(motion=it.motion.copy(openMs=value)) })
+        }
+        MotionSpeed("닫기·수축 시간",o.motion.closeMs) { value ->
+            controller.options(controller.state.value.options.let { it.copy(motion=it.motion.copy(closeMs=value)) })
+        }
+        Text("애니메이션 흐름",fontWeight=FontWeight.SemiBold)
+        Choices(MotionFlow.entries.map { it.label },o.motion.flow.ordinal,segments=true) {
+            controller.options(o.copy(motion=o.motion.copy(flow=MotionFlow.entries[it])))
+        }
     }
     Sheet {
         Title("알약 모양과 제스처")
@@ -229,6 +247,18 @@ private fun ShapeOptions(o: Options, controller: IslandController) {
             else controller.options(o.copy(torchShortcut=it,transparent=if (it) false else o.transparent))
         }
     }
+}
+
+@Composable
+private fun MotionSpeed(label: String, ms: Int, save: (Int)->Unit) {
+    var value by remember(ms) { mutableFloatStateOf(ms.toFloat()) }
+    Row(verticalAlignment=Alignment.CenterVertically) {
+        Text(label,Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+        Tag("${value.roundToInt()} ms")
+    }
+    IslandSlider(label,value,MotionSettings.MIN.toFloat()..MotionSettings.MAX.toFloat(),steps=17,
+        modifier=Modifier.semantics { stateDescription="${value.roundToInt()} 밀리초" },
+        move={ value=it },finish={ save(value.roundToInt()) })
 }
 
 @Composable

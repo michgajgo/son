@@ -1,6 +1,11 @@
 package com.sisland.app.state
 
-enum class Preset(val title: String, val scale: Float) { SLIM("작게",.84f), NORMAL("추천 비율",1f), LARGE("크게",1.12f) }
+import com.sisland.app.geometry.MotionSettings
+
+enum class Preset(val title: String, val scale: Float, val widthScale: Float=1f) {
+    SLIM("작게",.84f), NORMAL("추천 비율",1f), LARGE("크게",1.12f),
+    PRO17("17 프로",1f,1.08f), PRO18("18 프로",1f,.81f)
+}
 enum class Side { LEFT, RIGHT, NONE }
 enum class Mini { CHARGE, LOW, HEADSET, SILENT, VIBRATE, SOUND, RECORD, SCREEN, HOTSPOT, COMPLETE, NOTICE, UNLOCK, TORCH_ON, TORCH_OFF, FOCUS_ON, FOCUS_OFF, SAVED, UNLOCK_CHECK }
 // No generated toString(): transient text must never enter a diagnostic dump.
@@ -22,7 +27,7 @@ data class Options(val preset: Preset = Preset.NORMAL, val side: Side = Side.RIG
     val carrier: Boolean = false, val networkLabel: Boolean = true, val ink: StatusInk = StatusInk.AUTO,
     val torchShortcut: Boolean = false, val referenceEvents: Boolean = true,
     val dockTransparency: Int = DEFAULT_DOCK_TRANSPARENCY,
-    val nativeIconsHidden: Boolean = false) {
+    val nativeIconsHidden: Boolean = false, val motion: MotionSettings = MotionSettings()) {
     fun useStatusStrip(locked: Boolean) = if (locked) showLocked && cleanLockStatus else cleanStatus
 
     fun visibility(foreground: String, game: Boolean, barsHidden: Boolean, keyboard: Boolean): Reason? = when {

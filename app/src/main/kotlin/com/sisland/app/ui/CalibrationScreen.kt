@@ -89,7 +89,7 @@ internal fun CalibrationScreen(s: IslandState, controller: IslandController, ret
     }
     val m=s.measurement
     val c=s.calibration
-    val base=m?.let { PillBoundsCalculator.calculate(it,c,s.options.preset.scale) }
+    val base=m?.let { PillBoundsCalculator.calculate(it,c,s.options.preset.scale,s.options.preset.widthScale) }
     val hole=m?.hole
     if (m==null || base==null || hole==null) {
         ScrollPage {
@@ -139,6 +139,14 @@ internal fun CalibrationScreen(s: IslandState, controller: IslandController, ret
                 CalibrationStage(scene,m,stageHeight)
             }
             ScrollPage {
+                Sheet(gap=6.dp) {
+                    Title("다이나믹 아일랜드 크기")
+                    val styles=listOf(Preset.NORMAL,Preset.PRO17,Preset.PRO18)
+                    Choices(styles.map { it.title },styles.indexOf(s.options.preset),segments=true) {
+                        controller.options(s.options.copy(preset=styles[it]))
+                    }
+                    Detail("17 프로는 넓게, 18 프로는 더 좁게 보여요. 참고 영상의 느낌을 적용하며 아래 미세 보정은 유지해요.")
+                }
                 Sheet(gap=5.dp) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Title("자주 쓰는 조정",Modifier.weight(1f))
@@ -167,6 +175,17 @@ internal fun CalibrationScreen(s: IslandState, controller: IslandController, ret
                     }
                     if (card) control("둥글기",c.corner,20..52,"dp") { c.copy(corner=it) }
                     else control("둥글기",c.round,0..100,"%") { c.copy(round=it) }
+                }
+                Sheet(gap=6.dp) {
+                    Title("펀치홀 수축 위치")
+                    Detail("검은 알약이 사라지는 지점만 바꿔요. 실제 카메라와 펼쳐진 알약 위치는 그대로예요.")
+                    MotionPreview(s)
+                    val offset=-Calibration.LENS_ADJUST..Calibration.LENS_ADJUST
+                    control("수축 위치 X",c.lensX,offset,"px") { c.copy(lensX=it) }
+                    control("수축 위치 Y",c.lensY,offset,"px") { c.copy(lensY=it) }
+                    Action("실제 카메라 중심으로 복원",enabled=c.lensX!=0 || c.lensY!=0) {
+                        controller.adjust(c.copy(lensX=0,lensY=0)); controller.save()
+                    }
                 }
                 Sheet(gap=6.dp,padding=16.dp) {
                     Accordion(if (advanced) "세부 보정 접기" else "세부 보정 더보기",advanced) { advanced=!advanced }
@@ -220,7 +239,7 @@ internal fun CalibrationScreen(s: IslandState, controller: IslandController, ret
         }
     }
     if (reset) AlertDialog(onDismissRequest={reset=false},title={Text("추천값으로 복원할까요?")},
-        text={Text("현재 해상도의 세 가지 모양과 기본 크기를 되돌려요.")},
+         text={Text("현재 해상도의 세 가지 모양과 수축 위치를 되돌리고 추천 크기를 적용해요.")},
         dismissButton={TextButton(onClick={reset=false}) { Text("취소") }},
         confirmButton={TextButton(onClick={
             controller.adjust(Calibration())

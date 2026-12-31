@@ -368,11 +368,12 @@ class LiveHub(
             val textFields = chip + sequenceOf(text, field(Notification.EXTRA_BIG_TEXT)) +
                 e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES).orEmpty().asSequence()
                     .map { it.take(100).toString() } +
-                sequenceOf(title, field(Notification.EXTRA_SUB_TEXT), field(Notification.EXTRA_SUMMARY_TEXT))
+                if (countdown) emptySequence() else sequenceOf(title, field(Notification.EXTRA_SUB_TEXT), field(Notification.EXTRA_SUMMARY_TEXT))
             val liveCustom = customView?.clock?.takeIf { it.countdown == countdown }
-            val seconds = if (liveCustom != null && !paused) null else textFields.firstNotNullOfOrNull(LiveClock::parseSeconds)
+            val seconds = customView?.seconds ?: textFields.firstNotNullOfOrNull(LiveClock::parseSeconds)
             val explicit = chrono && (!countdown || down || n.`when` > sbn.postTime)
-            liveCustom?.takeUnless { paused } ?: LiveClock.fromNotification(countdown,paused,wall,now,sbn.postTime,n.`when`,
+            if (countdown) LiveClock.nativeTimer(paused,wall,now,sbn.postTime,n.`when`,explicit,seconds,prior?.clock,liveCustom)
+            else liveCustom?.takeUnless { paused } ?: LiveClock.fromNotification(false,paused,wall,now,sbn.postTime,n.`when`,
                 explicit,seconds,prior?.clock) {
                 LiveClock.reading(countdown,paused,wall,now,null,customView?.seconds,sbn.postTime)
                     ?: LiveClock.preserve(liveCustom,countdown,paused,now)

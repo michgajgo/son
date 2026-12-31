@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.sisland.app.geometry.Calibration
+import com.sisland.app.geometry.MotionFlow
+import com.sisland.app.geometry.MotionSettings
 import com.sisland.app.state.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -75,6 +77,8 @@ internal object OptionsJson {
         put("keyboard",o.hideKeyboard); put("secure",o.secureCapture); put("spectrum",o.spectrum)
         put("blocked", JSONArray(o.blocked)); put("allowed",JSONArray(o.allowed))
         put("dockTransparency",o.dockTransparency.dockTransparencyRange())
+        val motion=o.motion.safe()
+        put("motionOpenMs",motion.openMs); put("motionCloseMs",motion.closeMs); put("motionFlow",motion.flow.name)
     }.toString()
     fun decode(json: String?): Options = runCatching {
         val obj = JSONObject(json ?: "{}")
@@ -85,7 +89,8 @@ internal object OptionsJson {
         // Older builds persisted an opaque idle pill even without an explicit choice.
         // Migrate that default once; a later manual opt-in survives save and restore.
         val lensIdle = !obj.optBoolean("lensIdleV2",false) || obj.optBoolean("transparent",true)
-        Options(Preset.valueOf(obj.optString("preset","NORMAL")), Side.valueOf(obj.optString("side","RIGHT")),
+        Options(Preset.entries.firstOrNull { it.name==obj.optString("preset") } ?: Preset.NORMAL,
+            Side.valueOf(obj.optString("side","RIGHT")),
             obj.optInt("sense",100).coerceIn(60,160),obj.optBoolean("hide",true),obj.optBoolean("banners",true),
             lensIdle,obj.optBoolean("drift",true),obj.optBoolean("fullscreen",true),
             packages("blocked"), packages("allowed"),obj.optBoolean("keyboard",false),
@@ -99,6 +104,8 @@ internal object OptionsJson {
             referenceEvents=obj.optBoolean("referenceEvents",obj.optInt("eventMs",3000)==3000),
             ink=StatusInk.entries.firstOrNull { it.name==obj.optString("ink") } ?: StatusInk.AUTO,
             dockTransparency=obj.optInt("dockTransparency",DEFAULT_DOCK_TRANSPARENCY).dockTransparencyRange(),
-            nativeIconsHidden=obj.optBoolean("nativeIconsHidden",false))
+            nativeIconsHidden=obj.optBoolean("nativeIconsHidden",false),
+            motion=MotionSettings(obj.optInt("motionOpenMs",360),obj.optInt("motionCloseMs",420),
+                MotionFlow.entries.firstOrNull { it.name==obj.optString("motionFlow") } ?: MotionFlow.SMOOTH).safe())
     }.getOrDefault(Options())
 }

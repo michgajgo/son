@@ -1,6 +1,8 @@
 package com.sisland.app.settings
 
 import com.sisland.app.geometry.Calibration
+import com.sisland.app.geometry.MotionFlow
+import com.sisland.app.geometry.MotionSettings
 import com.sisland.app.state.DEFAULT_DOCK_TRANSPARENCY
 import com.sisland.app.state.Options
 import com.sisland.app.state.StatusInk
@@ -43,5 +45,14 @@ class OptionsJsonTest {
         assertTrue(migrated.nativeIconsHidden)
         assertEquals(78,migrated.dockTransparency)
         assertFalse(JSONObject(OptionsJson.encode(migrated)).has("hideNowBar"))
+    }
+
+    @Test fun individualSpeedsAndFlowSurviveBackupAndRestore() {
+        val motion=MotionSettings(540,690,MotionFlow.SPRING)
+        val options=Options(motion=motion,preset=com.sisland.app.state.Preset.PRO18)
+        assertEquals(options,OptionsJson.decode(OptionsJson.encode(options)))
+        assertEquals(MotionSettings(),OptionsJson.decode("{}").motion)
+        val bounded=OptionsJson.decode("""{"motionOpenMs":70,"motionCloseMs":1300,"motionFlow":"UNKNOWN"}""")
+        assertEquals(MotionSettings(180,720),bounded.motion)
     }
 }

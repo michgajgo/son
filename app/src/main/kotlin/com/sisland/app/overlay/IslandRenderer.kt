@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box as Container
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,9 +38,6 @@ internal data class Scene(
     val torchCompact = !card && items.singleOrNull()?.face==Face.TORCH
     val showPill = previewing || !options.transparent || items.isNotEmpty() || pulse!=null
     val needsWindow = showPill || barHeight>0
-    val wide = card || morph.target.main.box.let {
-        it.left < morph.layout.screen.points(65f) || it.right > morph.layout.screen.points(316f)
-    }
 }
 
 internal fun buildScene(base: Pill, measurement: Measurement, state: IslandState,
@@ -142,38 +138,30 @@ internal fun IslandRenderer(
         reduced || scene.locked!=history.scene.locked || (scene.previewing && identity==history.scene.identity)
     }
     SideEffect { history.scene=scene; history.fade=fade }
-    val motion = when {
-        scene.card -> IslandMotion.OPEN
-        fade.leaving?.scene?.card == true -> IslandMotion.CLOSE
-        else -> IslandMotion.COMPACT
-    }
+    val motion = scene.options.motion.safe()
     LaunchedEffect(fade) {
-        val curve: AnimationSpec<Float> = if (!scene.showPill) tween(IslandMotion.RETRACT_CONTENT_MS,easing=LinearEasing)
-            else spring(motion.damping,motion.stiffness,visibilityThreshold=.004f)
+        val duration=if (!scene.showPill || fade.leaving?.scene?.card==true) motion.closeMs else motion.openMs
+        val curve: AnimationSpec<Float> = tween((duration*.56f).roundToInt(),easing=LinearEasing)
         if (fade.playhead.value!=1f) fade.playhead.animateTo(1f,curve) {
             if (IslandMotion.exitAlpha(value)==0f) fade.leaving=null
         }
         fade.leaving=null
     }
-    LaunchedEffect(morph,scene.showPill,scene.locked,direct) {
+    LaunchedEffect(morph,scene.showPill,scene.locked,direct,motion) {
         val from = drawn
-        val toLens = !scene.showPill && target.main.box == morph.layout.lens
-        val fromLens = from.main.box == morph.layout.lens
-        val shapeMotion = when {
-            scene.card -> IslandMotion.OPEN
-            from.main.box.height > target.main.box.height ||
-                (from.main.box.width > target.main.box.width && target.bubble == null) -> IslandMotion.CLOSE
-            scene.wide -> IslandMotion.OPEN
-            else -> IslandMotion.COMPACT
-        }
+        val toLens = morph.lensTarget
+        val fromLens = from.main.box == morph.endLens
+        val closing = toLens || from.main.box.height>target.main.box.height ||
+            (from.main.box.width>target.main.box.width && target.bubble==null)
         try {
             if (!direct && from != target) {
                 busyCallback(true)
                 frameCallback(from, false)
-                val curve: AnimationSpec<Float> = if (toLens) tween(IslandMotion.RETRACT_MS,easing=CubicBezierEasing(.32f,0f,.22f,1f))
-                    else spring(shapeMotion.damping,shapeMotion.stiffness,visibilityThreshold=.002f)
+                val points=if (closing) motion.flow.closing else motion.flow.opening
+                val curve: AnimationSpec<Float> = tween(if (closing) motion.closeMs else motion.openMs,
+                    easing=CubicBezierEasing(points.x1,points.y1,points.x2,points.y2))
                 Animatable(0f).animateTo(1f,curve) {
-                    val vertical=IslandMotion.vertical(value,toLens,fromLens,shapeMotion==IslandMotion.OPEN)
+                    val vertical=IslandMotion.vertical(value,toLens,fromLens,!closing,motion.flow.heightLag)
                     val frame = morph.at(from, value,vertical)
                     if (frame != drawn) {
                         drawn = frame

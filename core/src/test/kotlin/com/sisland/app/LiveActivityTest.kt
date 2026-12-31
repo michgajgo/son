@@ -91,6 +91,21 @@ class LiveActivityTest {
         assertEquals(20L, resumed.seconds(60750L))
         assertNull(LiveClock.preserve(null, countdown = true, paused = false, now = 60000L))
     }
+    @Test fun samsungCountdownDoesNotAddASecondOrReloadTheOriginalDurationOnPause() {
+        val wall=1_800_000_000_000L
+        val now=2000L
+        val running=LiveClock.nativeTimer(false,wall,now,wall,wall+60000,true,60,null,null)!!
+        assertEquals(60L,running.seconds(now))
+        assertEquals(59L,running.seconds(now+500))
+        assertEquals(2L,running.nextDelay(now))
+        val paused=LiveClock.nativeTimer(true,wall+12500,now+12500,wall+12500,0,false,60,running,null)!!
+        assertEquals(47L,paused.seconds(now+50000))
+        val repeated=LiveClock.nativeTimer(true,wall+50000,now+50000,wall+50000,0,false,60,paused,null)
+        assertEquals(paused,repeated)
+        val resumed=LiveClock.nativeTimer(false,wall+51000,now+51000,wall+51000,0,false,60,paused,null)!!
+        assertEquals(47L,resumed.seconds(now+51000))
+        assertEquals(46L,resumed.seconds(now+52000))
+    }
     @Test fun onlyExplicitCallCommandsAreAllowed() {
         assertEquals(Control.ANSWER,CallActions.identify("전화 받기"))
         assertEquals(Control.DECLINE,CallActions.identify("DECLINE"))

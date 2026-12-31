@@ -105,6 +105,28 @@ class ReferenceMotionTest {
         assertEquals(Frame(Pill(measured,30f)),close.at(active.target,1f))
     }
 
+    @Test fun proSizeStylesChangeTheWidthAndTheRetractionOffsetOnlyMovesTheEndpoint() {
+        val c=Calibration(lensX=12,lensY=-8)
+        fun style(p: Preset, calibration: Calibration): Morph {
+            val base=PillBoundsCalculator.calculate(m,calibration,p.scale,p.widthScale)!!
+            return Morph.make(base,m,1,false,false,Options(preset=p),calibration)
+        }
+        val pro17=style(Preset.PRO17,c)
+        val pro18=style(Preset.PRO18,c)
+        assertTrue(pro17.target.main.box.width>pro18.target.main.box.width)
+        assertEquals(pro17.target.main.box.height,pro18.target.main.box.height)
+        assertEquals(style(Preset.PRO17,Calibration()).target,pro17.target)
+        assertEquals(m.hole,pro17.layout.lens)
+        val endpoint=pro17.lensOnly()
+        assertEquals(Box(567,45,636,113),endpoint.target.main.box)
+        assertEquals(endpoint.target,pro17.at(endpoint.target,0f))
+        assertEquals(pro17.target,pro17.at(endpoint.target,1f))
+        assertEquals(c,Calibration.decode(c.encode()))
+        assertEquals(0,Calibration.decode("0,0,100,100,100")!!.lensX)
+        assertTrue(IslandMotion.vertical(.5f,true,false,false,MotionFlow.SPRING.heightLag) <
+            IslandMotion.vertical(.5f,true,false,false,MotionFlow.EVEN.heightLag))
+    }
+
     @Test fun capsuleUsesDensityAndWingsReserveRoomForTheLens() {
         assertEquals(378,base.box.width)
         assertEquals(108,base.box.height)

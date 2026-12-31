@@ -95,7 +95,7 @@ internal fun PreviewCard(s: IslandState) {
     val state = IslandState(measurement=measurement,calibration=s.calibration,userEnabled=true,
         options=s.options.copy(spectrum=false,torchShortcut=false),torch=torch,
         queue=ActivityQueue(listOfNotNull(item),expanded=item?.key?.takeIf { expanded }))
-    val scene = buildScene(requireNotNull(PillBoundsCalculator.calculate(measurement,s.calibration,s.options.preset.scale)),
+    val scene = buildScene(requireNotNull(PillBoundsCalculator.calculate(measurement,s.calibration,s.options.preset.scale,s.options.preset.widthScale)),
         measurement,state)
     val dark = when (s.options.ink) {
         StatusInk.AUTO -> isSystemInDarkTheme()
@@ -137,6 +137,19 @@ internal fun PreviewCard(s: IslandState) {
 }
 
 @Composable
+internal fun MotionPreview(s: IslandState) {
+    val measurement=s.measurement?.takeIf { it.screen.portrait && it.hole!=null } ?: sampleDisplay
+    val base=PillBoundsCalculator.calculate(measurement,s.calibration,s.options.preset.scale,s.options.preset.widthScale) ?: return
+    var open by remember { mutableStateOf(false) }
+    val scene=buildScene(base,measurement,s.copy(preview=null,keyguard=false,pulse=null,
+        options=s.options.copy(transparent=true,cleanStatus=false,torchShortcut=false,spectrum=false),
+        queue=ActivityQueue(if (open) listOf(previewMusic) else emptyList())))
+    Stage(scene,measurement,Interactions({ _,_,_ -> false },{},{}),
+        Modifier.height(66.dp).clip(Panel).background(Color(0xFF252528)),guides=true,retractGuide=true)
+    Action(if (open) "수축 보기" else "펼치기 보기") { open=!open }
+}
+
+@Composable
 internal fun CalibrationStage(scene: Scene, measurement: Measurement, height: Dp) {
     val shape = scene.morph.target.main.box
     Column(Modifier.fillMaxWidth().clip(Panel).background(Brush.verticalGradient(
@@ -150,7 +163,8 @@ internal fun CalibrationStage(scene: Scene, measurement: Measurement, height: Dp
 
 /** Measure children in actual display pixels and scale the whole scene, including pointer coordinates. */
 @Composable
-private fun Stage(scene: Scene, measurement: Measurement, actions: Interactions, modifier: Modifier, guides: Boolean = false) {
+private fun Stage(scene: Scene, measurement: Measurement, actions: Interactions, modifier: Modifier,
+                  guides: Boolean = false, retractGuide: Boolean = false) {
     val screen=measurement.screen
     val hole=requireNotNull(measurement.hole)
     val window=scene.surfaceBounds
@@ -180,7 +194,7 @@ private fun Stage(scene: Scene, measurement: Measurement, actions: Interactions,
                 }
                 IslandRenderer(scene,window,actions) { drawn,_ -> frame=drawn }
                 Canvas(Modifier.fillMaxSize()) {
-                    if (guides) {
+                    if (guides && !retractGuide) {
                         outline.outline(frame,window)
                         drawPath(outline.asComposePath(),Color.White.copy(.82f),style=Stroke(1.5.dp.toPx()))
                     }
@@ -189,6 +203,10 @@ private fun Stage(scene: Scene, measurement: Measurement, actions: Interactions,
                     drawCircle(Color.Black,radius,center)
                     drawCircle(Brush.radialGradient(listOf(Color(0xFF3F3F46),Color(0xFF18181B),Color(0xFF030305)),
                         center-Offset(radius*.19f,radius*.22f),radius*.78f),radius*.7f,center)
+                    if (retractGuide) {
+                        val end=scene.morph.endLens
+                        drawCircle(Color.White.copy(.78f),radius+2.dp.toPx(),Offset(end.centerX,end.centerY),style=Stroke(1.dp.toPx()))
+                    }
                 }
             }
         }

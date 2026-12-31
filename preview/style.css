@@ -21,8 +21,9 @@ main:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .stage-top{min-height:65px}
 .island,.island.live{background:transparent;box-shadow:none;width:clamp(100px,45%,170px);height:44px;padding:0 10px;justify-content:space-between;top:46%;transition:none;isolation:isolate}
 .island,#timer-bubble{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.island::before{content:"";position:absolute;z-index:-1;inset:4px 0;background:#000;clip-path:inset(9.5px calc(50% - 8.5px) round 999px);opacity:0;transition:clip-path 320ms cubic-bezier(.32,0,.22,1),opacity 320ms step-end}
-.island.live::before{opacity:1;clip-path:inset(0px 0% round 999px);transition:clip-path 270ms cubic-bezier(.19,.73,.26,1),opacity 0ms}
+.island::before,.motion-body{background:#000;clip-path:inset(9.5px calc(50% - 8.5px) round 999px);opacity:0;transform:translate(var(--lens-x,0px),var(--lens-y,0px));transition:clip-path var(--close-ms,420ms) var(--close-flow,ease),transform var(--close-ms,420ms) var(--close-flow,ease),opacity var(--close-ms,420ms) step-end}
+.island::before{content:"";position:absolute;z-index:-1;inset:4px 0}
+.island.live::before,.motion-demo.live .motion-body{opacity:1;clip-path:inset(0px 0% round 999px);transform:none;transition:clip-path var(--open-ms,360ms) var(--open-flow,ease),transform var(--open-ms,360ms) var(--open-flow,ease),opacity 0ms}
 .island.paired{width:clamp(82px,34%,130px);padding:0 8px}
 .island.paired #wave{font-size:7px;letter-spacing:0}
 .island.timed #glyph,.island.timed #wave,#timer-bubble,.expanded #expanded-time{color:#ffb243}
@@ -58,3 +59,10 @@ main:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 @media(max-width:365px){.stage-top>span{font-size:11px;gap:3px}.stage-top>span:last-child .battery{width:12px}.stage-top:has(.paired)>span:last-child .battery{display:none}}
 .page-title h2{text-wrap:balance}.live-tag{flex-shrink:0}
 .timer-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}.timer-actions button{min-height:44px}
+.island,.island.live{width:var(--profile-width,clamp(100px,45%,170px))}
+.grid i{width:var(--grid-width,84px);margin-left:0;translate:-50% 0}
+.motion-demo{height:90px;position:relative;border:1px solid var(--line);border-radius:14px;background:var(--tint);margin-top:10px}
+.motion-body{position:absolute;inset:calc(50% - 18px) 0 auto;width:var(--profile-width,clamp(100px,45%,170px));height:36px;margin-inline:auto}
+.lens-guide{position:absolute;left:calc(50% + var(--lens-x,0px));top:calc(50% + var(--lens-y,0px));translate:-50% -50%;width:22px;height:22px;border:1px dashed var(--ink);border-radius:50%}
+.motion-label{display:flex;justify-content:space-between;gap:8px;margin-top:10px;font-size:14px;font-weight:700}.motion-label output{font-variant-numeric:tabular-nums}.motion-label+input{width:100%;min-height:34px;accent-color:var(--blue)}
+.motion-action,.lens-fields input{min-height:44px;background:var(--paper);border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:6px 10px}.motion-action{margin-top:8px;font-weight:700}.lens-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}.lens-fields label{min-width:0;font-size:14px}.lens-fields input{display:block;width:100%;font-variant-numeric:tabular-nums}
