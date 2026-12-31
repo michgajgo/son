@@ -45,9 +45,9 @@ internal fun IslandTheme(content: @Composable () -> Unit) {
     ) else lightColorScheme(
         background=Color(0xFFF2F4F6), surface=Color.White, surfaceVariant=Color(0xFFF2F4F6),
         outlineVariant=Color(0xFFE5E8EB), onSurface=Color(0xFF191F28), onBackground=Color(0xFF191F28),
-        onSurfaceVariant=Color(0xFF6B7684), secondary=Color(0xFF4E5968), primary=Color(0xFF3182F6),
-        primaryContainer=Color(0xFFE8F3FF), tertiary=Color(0xFF03B26C), tertiaryContainer=Color(0xFFE6F7F0),
-        error=Color(0xFFF04452), errorContainer=Color(0xFFFFEBEE), onPrimary=Color.White
+        onSurfaceVariant=Color(0xFF4B5D73), secondary=Color(0xFF4E5968), primary=Color(0xFF1455BD),
+        primaryContainer=Color(0xFFE8F3FF), tertiary=Color(0xFF137755), tertiaryContainer=Color(0xFFE6F7F0),
+        error=Color(0xFFAF2940), errorContainer=Color(0xFFFFEBEE), onPrimary=Color.White
     )
     MaterialTheme(colorScheme=scheme, content=content)
 }

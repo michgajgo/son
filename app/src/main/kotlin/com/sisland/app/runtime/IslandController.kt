@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+private val serviceIssues = setOf(Reason.DISCONNECTED, Reason.TIMEOUT, Reason.POSITION, Reason.WINDOW, Reason.PERMISSION)
+
 /** All entry points (UI, service callbacks, observers) and state writes run on main. */
 class IslandController(private val app: Application) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -62,6 +64,10 @@ class IslandController(private val app: Application) {
     private val noticeSources = MutableStateFlow<List<NoticeSource>>(emptyList())
     val recentNotificationSources = noticeSources.asStateFlow()
     private val current get() = flow.value
+    private val health = app.getSharedPreferences("service_health",0)
+    private val issues = MutableStateFlow(health.getString("issues","").orEmpty().split(',')
+        .mapNotNull { name -> serviceIssues.firstOrNull { it.name==name } }.take(3))
+    val recentIssues = issues.asStateFlow()
 
     init {
         scope.launch {
@@ -79,10 +85,9 @@ class IslandController(private val app: Application) {
     fun accessibility(source: IslandAccessibilityService, connected: Boolean) {
         if (connected && !DeviceGate.supported()) { source.disableSelf(); return }
         if (connected) {
-            val diag = app.getSharedPreferences("service_health",0)
             val now = System.currentTimeMillis()
-            flow.value = current.copy(restarted = now-diag.getLong("connected",0L) in 0..86400000L)
-            diag.edit().putLong("connected",now).apply()
+            flow.value = current.copy(restarted = now-health.getLong("connected",0L) in 0..86400000L)
+            health.edit().putLong("connected",now).apply()
             if (service.get() != null && service.get() !== source && current.active) stop(Reason.DISCONNECTED)
             service = WeakReference(source)
         } else if (source === service.get()) service.clear() else return
@@ -122,6 +127,11 @@ class IslandController(private val app: Application) {
         val next = IslandReducer.apply(previous, e)
         flow.value = next
         if (previous.active && !next.active) {
+            next.reason?.takeIf { it in serviceIssues }?.let { reason ->
+                // A short list of issue categories, not apps, window titles or authentication data.
+                issues.value = (listOf(reason)+issues.value.filterNot { it==reason }).take(3)
+                health.edit().putString("issues",issues.value.joinToString(",") { it.name }).apply()
+            }
             session?.close()
             session = null
             tracker = null
@@ -259,6 +269,18 @@ class IslandController(private val app: Application) {
         }
     }
     fun remeasure() { tracker?.schedule() }
+    fun hideForAuthentication(hidden: Boolean) {
+        if (current.authenticating==hidden) return
+        if (hidden) {
+            banner?.cancel()
+            flow.value = current.copy(authenticating=true,pulse=null,pulseExpanded=false,pulseClosing=false,preview=null)
+            hub?.expand(null)
+            render()
+        } else {
+            flow.value = current.copy(authenticating=false)
+            remeasure()
+        }
+    }
     fun windowEvent(type: Int, pkg: String?, windowId: Int) {
         val g = guard ?: return
         val before=g.revision
@@ -284,7 +306,7 @@ class IslandController(private val app: Application) {
     }
 
     private fun pulse(p: Pulse) {
-        if (current.phase != Phase.RUNNING || current.reason!=null || current.preview!=null ||
+        if (current.phase != Phase.RUNNING || current.authenticating || current.reason!=null || current.preview!=null ||
             current.queue.expanded!=null || (current.keyguard && (!current.options.showLocked || !p.type.lockSafe)) ||
             current.queue.ordered.firstOrNull()?.kind == com.sisland.app.activity.Kind.CALL) return
         if (current.pulse?.type == Mini.CHARGE && (p.type == Mini.UNLOCK || p.type == Mini.UNLOCK_CHECK)) return
@@ -404,7 +426,7 @@ class IslandController(private val app: Application) {
         val calibration = c.copy(x=c.x+drift)
         val pill = current.measurement?.let { PillBoundsCalculator.calculate(it,calibration,scale) }
         val localPreview = current.preview != null && !current.active && current.permissions.accessibility
-        if ((!current.visible && !localPreview) || pill == null || !DeviceGate.supported()) {
+        if (current.authenticating || (!current.visible && !localPreview) || pill == null || !DeviceGate.supported()) {
             source.host.remove()
             return
         }

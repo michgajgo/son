@@ -11,14 +11,46 @@ class IslandInteractionTest {
     // Includes the part above the lens: the old safe interval allowed only y=0.
     private val m=Measurement(screen,Box(673,0,767,116),142)
 
-    @Test fun instagramHidesTheOverlayWithoutBlockingItsNotifications() {
+    @Test fun instagramFeedKeepsSessionAndUserAndFullscreenRulesStillHideIt() {
         val instagram = "com.instagram.android"
         val options = Options()
-        assertTrue(options.hideOverlayIn(instagram))
+        val queue = ActivityQueue().put(LiveItem("media",Kind.MEDIA,1))
+        val state = IslandState(phase=Phase.RUNNING,measurement=m,session=9,queue=queue,userEnabled=true)
+        val feed = state.copy(reason=options.visibility(instagram,false,false,false))
+        assertTrue(feed.visible)
         assertFalse(options.blocked(instagram))
-        assertFalse(options.hideOverlayIn("com.sec.android.app.launcher"))
-        assertFalse(options.copy(allowed = setOf(instagram)).hideOverlayIn(instagram))
-        assertTrue(options.copy(blocked = setOf(instagram), allowed = setOf(instagram)).hideOverlayIn(instagram))
+        val fullscreen = feed.copy(reason=options.visibility(instagram,false,true,false))
+        assertEquals(Reason.FULLSCREEN,fullscreen.reason)
+        assertFalse(fullscreen.visible)
+        assertTrue(fullscreen.active)
+        assertEquals(feed.session,fullscreen.session)
+        assertEquals(queue,fullscreen.queue)
+        assertTrue(fullscreen.copy(reason=null).visible)
+        assertEquals(Reason.PROTECTED,options.copy(blocked=setOf(instagram),allowed=setOf(instagram)).visibility(instagram,false,false,false))
+        assertEquals(Reason.PROTECTED,options.visibility("com.samsung.android.samsungpass",false,false,false))
+    }
+
+    @Test fun newIdleHidesOnlyUntilActivityAndAuthenticationHidesWithoutStopping() {
+        val idle = IslandState(phase=Phase.RUNNING,measurement=m,session=9,userEnabled=true)
+        assertFalse(idle.visible)
+        assertTrue(idle.copy(options=Options(transparent=false)).visible)
+        assertTrue(idle.copy(pulse=Pulse(Mini.CHARGE,"",54)).visible)
+        val playing = idle.copy(queue=ActivityQueue().put(LiveItem("song",Kind.MEDIA,1)))
+        assertTrue(playing.visible)
+        val prompt = playing.copy(authenticating=true)
+        assertFalse(prompt.visible)
+        assertTrue(prompt.active)
+        assertEquals(playing,prompt.copy(authenticating=false))
+    }
+
+    @Test fun dockClampsAndDirectionUsesOnlyTheDominantAxis() {
+        assertEquals(listOf(0,0,1,2,3,3),listOf(-.3f,0f,.25f,.5f,.9f,1.3f).map { dockLane(it,4) })
+        assertEquals(0,dockLane(Float.NaN,4))
+        assertNull(nudgeDirection(5f,8f,12f))
+        assertEquals(1 to 0,nudgeDirection(24f,15f,12f))
+        assertEquals(-1 to 0,nudgeDirection(-50f,-12f,12f))
+        assertEquals(0 to -1,nudgeDirection(12f,-25f,12f))
+        assertEquals(0 to 1,nudgeDirection(-12f,48f,12f))
     }
 
     @Test fun absolutePositionSurvivesZeroTopInsetAndRestoringTheProfile() {

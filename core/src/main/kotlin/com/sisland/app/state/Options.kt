@@ -10,7 +10,7 @@ class Pulse(val type: Mini, val caption: String, val level: Int? = null, val ela
 enum class StatusInk { AUTO, WHITE, BLACK }
 data class Options(val preset: Preset = Preset.NORMAL, val side: Side = Side.RIGHT,
     val sensitivity: Int = 100, val hideText: Boolean = true, val banners: Boolean = true,
-    val transparent: Boolean = false, val drift: Boolean = true, val fullscreen: Boolean = true,
+    val transparent: Boolean = true, val drift: Boolean = true, val fullscreen: Boolean = true,
     val blocked: Set<String> = emptySet(), val allowed: Set<String> = emptySet(),
     val hideKeyboard: Boolean = false, val secureCapture: Boolean = false,
     val spectrum: Boolean = false, val cleanStatus: Boolean = false, val showLocked: Boolean = true,

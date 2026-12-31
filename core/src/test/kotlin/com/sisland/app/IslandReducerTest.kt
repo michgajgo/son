@@ -10,7 +10,7 @@ import org.junit.Test
 class IslandReducerTest {
     private val access = Access(Permissions(true,true),true,true)
     private val portrait = Measurement(Screen(1080,2340,420,0,0), Box(510,0,570,60))
-    private var state = IslandState()
+    private var state = IslandState(options=Options(transparent=false))
     private fun send(e: IslandEvent) { state = IslandReducer.apply(state,e) }
     private fun runSession() {
         send(access); send(Enable); send(Ready(state.session)); send(Measured(state.session,0,portrait,false))
@@ -35,7 +35,7 @@ class IslandReducerTest {
     @Test fun unsupportedAndDisconnected() {
         state = IslandState(phase=Phase.UNSUPPORTED)
         send(access); send(Enable); assertEquals(Phase.UNSUPPORTED,state.phase)
-        state = IslandState(); runSession(); send(access.copy(listener=false))
+        state = IslandState(options=Options(transparent=false)); runSession(); send(access.copy(listener=false))
         assertEquals(Reason.DISCONNECTED,state.reason); assertFalse(state.active)
     }
     @Test fun staleMeasurementsCannotOverrideRotation() {

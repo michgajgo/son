@@ -8,8 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
@@ -52,32 +50,11 @@ internal enum class Page(val label: String, val icon: Glyph) {
 
 internal enum class Section(val title: String) { STATUS("상태바"), NOTICE("알림"), SHAPE("모양"), SECURITY("보안") }
 
-@Composable
-internal fun BottomTabs(page: Page, go: (Page) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface),
-        horizontalAlignment=Alignment.CenterHorizontally) {
-        HorizontalDivider()
-        Row(Modifier.widthIn(max=460.dp).fillMaxWidth().padding(horizontal=10.dp,vertical=6.dp).selectableGroup(),
-            horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            for (item in Page.entries.filterNot { it==Page.APPS }) {
-                val active = item==page || (item==Page.OPTIONS && page==Page.APPS)
-                val color = if (active) Blue else Muted
-                Column(Modifier.weight(1f).clip(Inner)
-                    .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                    .selectable(active,role=Role.Tab) { go(item) }.heightIn(min=52.dp),
-                    verticalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterVertically),
-                    horizontalAlignment=Alignment.CenterHorizontally) {
-                    IconLine(item.icon,color)
-                    Text(item.label,color=color,fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.Bold)
-                }
-            }
-        }
-    }
-}
+internal val DockSpace=compositionLocalOf { 0.dp }
 
 @Composable
 internal fun ScrollPage(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top=12.dp,bottom=24.dp),
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top=12.dp,bottom=20.dp+DockSpace.current),
         verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
 }
 
@@ -147,10 +124,9 @@ internal fun HomeScreen(s: IslandState, controller: IslandController, setup: () 
                 Detail(summary(s))
             }
             if (!ready && !s.userEnabled) Action("권한 설정",onClick=setup)
-            else Box(Modifier.heightIn(min=48.dp).semanticsLabel("S 아일랜드 켜기 또는 끄기")
-                .toggleable(s.userEnabled,role=Role.Switch) {
-                    if (!it) controller.stop() else if (!ready) setup() else controller.start()
-                },contentAlignment=Alignment.Center) { ToggleTrack(s.userEnabled) }
+            else GlassToggle(s.userEnabled) {
+                if (!it) controller.stop() else if (!ready) setup() else controller.start()
+            }
         }
         if ((!ready && s.userEnabled) || s.reason in listOf(Reason.WINDOW,Reason.DISCONNECTED,Reason.TIMEOUT))
             Action("권한 확인",onClick=setup)

@@ -41,7 +41,6 @@ class VisibilityGuard(private val service: IslandAccessibilityService) {
         }
     }
     fun reason(opts: Options, barsHidden: Boolean): Reason? {
-        if (opts.hideOverlayIn(foreground)) return Reason.PROTECTED
         val keyboard = opts.hideKeyboard && runCatching {
             service.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
         }.getOrDefault(false)

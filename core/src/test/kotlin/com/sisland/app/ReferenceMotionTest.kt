@@ -145,7 +145,7 @@ class ReferenceMotionTest {
         assertEquals("private",queue.presented(false).first().track!!.title)
         assertTrue(Mini.CHARGE.lockSafe)
         assertFalse(Mini.NOTICE.lockSafe)
-        val state = IslandState(phase=Phase.RUNNING,measurement=m,keyguard=true)
+        val state = IslandState(phase=Phase.RUNNING,measurement=m,keyguard=true,queue=queue)
         assertTrue(state.visible)
         assertFalse(state.options.useStatusStrip(true))
         assertFalse(state.copy(options=Options(showLocked=false)).visible)

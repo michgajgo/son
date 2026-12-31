@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sisland.app.*
@@ -33,6 +34,7 @@ import com.sisland.app.state.Phase
 
 class MainActivity : ComponentActivity() {
     private var unrestricted by mutableStateOf(false)
+    private val biometric by lazy { SystemBiometricCheck(this) { island.hideForAuthentication(it) } }
     private val previewMeasurement by lazy { DisplayMeasurement(this) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,8 +44,10 @@ class MainActivity : ComponentActivity() {
             var page by rememberSaveable { mutableStateOf(Page.HOME) }
             var section by rememberSaveable { mutableStateOf(Section.STATUS) }
             val initial = !s.onboarded && s.phase != Phase.UNSUPPORTED
+            val issues by island.recentIssues.collectAsStateWithLifecycle()
             fun navigate(target: Page) {
                 if (page == target) return
+                if (page==Page.PERMISSIONS) biometric.cancel()
                 island.save()
                 if (target == Page.SIZE) refreshPreview()
                 page = target
@@ -52,19 +56,26 @@ class MainActivity : ComponentActivity() {
             BackHandler(page != Page.HOME) { back() }
             IslandTheme {
                 Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
-                    Column(Modifier.safeDrawingPadding(),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Column(Modifier.weight(1f).widthIn(max=520.dp).fillMaxWidth().padding(horizontal=16.dp)) {
+                    val hasDock=!initial && s.loaded && s.phase!=Phase.UNSUPPORTED
+                    val layer=rememberGraphicsLayer()
+                    val backdrop=remember(layer) { DockBackdrop(layer) }
+                    Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),contentAlignment=Alignment.TopCenter) {
+                        Column(Modifier.widthIn(max=520.dp).fillMaxSize().then(if(hasDock && Build.VERSION.SDK_INT>=31) backdrop.modifier() else Modifier)
+                            .padding(horizontal=16.dp)) {
                             if (s.saveFailed && s.phase != Phase.UNSUPPORTED) {
                                 Row(verticalAlignment=Alignment.CenterVertically) {
                                     Text("설정을 저장하지 못했어요.",Modifier.weight(1f),color=MaterialTheme.colorScheme.error)
                                     TextButton(onClick=island::save) { Text("다시 시도") }
                                 }
                             }
-                            key(page,initial,s.phase == Phase.UNSUPPORTED) {
+                            CompositionLocalProvider(DockSpace provides if(hasDock) 78.dp else 0.dp) {
+                              key(page,initial,s.phase == Phase.UNSUPPORTED) {
                                 when {
                                     s.phase == Phase.UNSUPPORTED -> ScrollPage { UnsupportedScreen { refreshPreview() } }
                                     !s.loaded -> CircularProgressIndicator(Modifier.padding(20.dp))
-                                    initial || page == Page.PERMISSIONS -> OnboardingScreen(s,unrestricted,::settings) {
+                                    initial || page == Page.PERMISSIONS -> OnboardingScreen(s,unrestricted,::settings,
+                                        biometric,issues) {
+                                        biometric.cancel()
                                         island.finishSetup()
                                         navigate(Page.HOME)
                                     }
@@ -79,9 +90,11 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                              }
                             }
                         }
-                        if (!initial && s.loaded && s.phase != Phase.UNSUPPORTED) BottomTabs(page,::navigate)
+                        if (hasDock) GlassDock(page,backdrop,::navigate,Modifier.align(Alignment.BottomCenter)
+                            .padding(horizontal=16.dp,vertical=8.dp))
                     }
                 }
             }
@@ -97,6 +110,7 @@ class MainActivity : ComponentActivity() {
         refreshPreview()
     }
     override fun onStop() {
+        biometric.cancel()
         if (DeviceGate.supported() && island.state.value.loaded) island.save()
         super.onStop()
     }

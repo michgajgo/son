@@ -45,7 +45,7 @@ class CalibrationRepository(private val context: Context) {
         }
         Options(Preset.valueOf(obj.optString("preset","NORMAL")), Side.valueOf(obj.optString("side","RIGHT")),
             obj.optInt("sense",100).coerceIn(60,160),obj.optBoolean("hide",true),obj.optBoolean("banners",true),
-            obj.optBoolean("transparent",false),obj.optBoolean("drift",true),obj.optBoolean("fullscreen",true),
+            obj.optBoolean("transparent",json==null),obj.optBoolean("drift",true),obj.optBoolean("fullscreen",true),
             packages("blocked"), packages("allowed"),obj.optBoolean("keyboard",false),
             obj.optBoolean("secure",false),obj.optBoolean("spectrum",false),
             cleanStatus=obj.optBoolean("statusStrip",false),showLocked=obj.optBoolean("showLocked",true),

@@ -42,7 +42,7 @@ private val sampleDisplay = Measurement(Screen(1179,2556,480,0,-1),Bounds(560,55
 @Composable
 internal fun PreviewCard(s: IslandState) {
     val measurement = s.measurement?.takeIf { it.screen.portrait && it.hole != null } ?: sampleDisplay
-    var mode by rememberSaveable { mutableStateOf(Sample.MUSIC) }
+    var mode by rememberSaveable { mutableStateOf(Sample.IDLE) }
     var detail by rememberSaveable { mutableStateOf(false) }
     var strength by rememberSaveable { mutableIntStateOf(3) }
     var muted by rememberSaveable { mutableStateOf(false) }
@@ -107,8 +107,10 @@ internal fun PreviewCard(s: IslandState) {
             horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             Sample.entries.forEach { option ->
                 val on = mode==option
-                Box(Modifier.clip(CircleShape).background(if (on) Color.White else text.copy(alpha=if (dark) .1f else .055f))
-                    .selectable(on,role=Role.Tab) { select(option) }.heightIn(min=36.dp).padding(horizontal=12.dp),
+                val highlight=if (on) Color.White else Color.White.copy(alpha=if (dark) .16f else .8f)
+                val shade=if (on) Color(0xFFDDE9FA) else text.copy(alpha=if (dark) .06f else .05f)
+                Box(Modifier.clip(CircleShape).background(Brush.verticalGradient(listOf(highlight,shade)))
+                    .selectable(on,role=Role.Tab) { select(option) }.heightIn(min=48.dp).padding(horizontal=12.dp),
                     contentAlignment=Alignment.Center) {
                     Text(option.label,color=if (on) Color(0xFF111214) else text.copy(.78f),
                         fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold)

@@ -80,7 +80,7 @@ internal fun CalibrationScreen(s: IslandState, controller: IslandController, ret
     var advanced by rememberSaveable { mutableStateOf(false) }
     var useOverlay by rememberSaveable { mutableStateOf(true) }
     var reset by rememberSaveable { mutableStateOf(false) }
-    val ready=s.accessibilityReady && s.permissions.accessibility && !s.keyguard && (!s.active || s.reason==null)
+    val ready=s.accessibilityReady && s.permissions.accessibility && !s.keyguard && !s.authenticating && (!s.active || s.reason==null)
     val real=ready && useOverlay
     LifecycleResumeEffect(controller,real) {
         if (real) controller.previewMode(mode)
@@ -155,6 +155,15 @@ internal fun CalibrationScreen(s: IslandState, controller: IslandController, ret
                     }
                     control("가로 위치 X",c.x,-80..80,"px") { c.copy(x=it) }
                     if (bottom>0) control("세로 위치 Y",y,if (fullRange) 0..bottom else fine,"px",::moving)
+                    Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) { Title("1px씩 이동"); Detail("방향키를 누르거나 밀어 보세요.") }
+                        GlassDirectionPad { dx,dy ->
+                            val adjusted=if (dy!=0) moving((y+dy).coerceIn(0,bottom)) else c
+                            controller.adjust(adjusted.copy(x=(c.x+dx).coerceIn(-80,80)))
+                            controller.save()
+                        }
+                    }
                     if (card) control("둥글기",c.corner,20..52,"dp") { c.copy(corner=it) }
                     else control("둥글기",c.round,0..100,"%") { c.copy(round=it) }
                 }

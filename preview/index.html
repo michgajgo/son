@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="갤럭시 S 아일랜드의 물방울 독과 펀치홀 전환을 체험하는 미리보기">
+<meta name="theme-color" content="#f1f4f8">
+<title>S 아일랜드 · 조작 미리보기</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+<svg xmlns="http://www.w3.org/2000/svg" class="defs" aria-hidden="true"><defs>
+  <filter id="glass" x="-6%" y="-25%" width="112%" height="150%" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="1.7" result="soft"/>
+    <feImage href="lens.svg" result="lensMap" preserveAspectRatio="none"/>
+    <feDisplacementMap in="soft" in2="lensMap" scale="17" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/></symbol>
+  <symbol id="display" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></symbol>
+  <symbol id="size" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></symbol>
+  <symbol id="access" viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 4 8 8 10 4-2 8-5 8-10V6zM8 12l3 3 5-6"/></symbol>
+</defs></svg>
+<a class="skip" href="#page">본문으로 이동</a>
+<div class="layout">
+  <aside class="intro">
+    <div class="brand"><span></span>S 아일랜드</div>
+    <div><h1>평소엔 펀치홀.<br>필요할 때만 아일랜드.</h1><p>갤럭시 화면을 지나치게 꾸미지 않고,<br>지금 필요한 활동만 카메라 곁에 보여줘요.</p></div>
+    <ol class="tips"><li><b>01</b><span>음악을 눌러 보세요.<br><small>작은 알약을 탭하면 카드가 펼쳐져요.</small></span></li><li><b>02</b><span>하단 독을 꾹 누르고 밀어 보세요.<br><small>유리 방울이 손끝을 따라가요.</small></span></li></ol>
+    <div class="preview-note">브라우저 미리보기 · 실제 기기에는 영향을 주지 않아요.</div>
+  </aside>
+  <section class="device" aria-label="갤럭시 앱 미리보기">
+    <div class="device-tools"><span class="small-brand">S 아일랜드 <small>미리보기</small></span><button id="theme" type="button" aria-pressed="false">어두운 화면</button></div>
+    <main id="page" tabindex="-1">
+      <section id="panel-home" class="page" aria-labelledby="tab-home">
+        <header class="page-title"><h2>S 아일랜드</h2><span class="live-tag" id="tag">펀치홀 대기</span></header>
+        <article class="stage sheet" aria-label="아일랜드 동작 예시">
+          <div class="stage-top"><span>9:08</span><button id="island" class="island" type="button" aria-label="활동 카드 열기" aria-expanded="false" disabled><span id="glyph"></span><span class="hole" aria-hidden="true"></span><span id="wave" aria-hidden="true">▂▅▇▃</span></button><span>5G <i class="battery" aria-hidden="true"></i></span></div>
+          <div id="expanded" class="expanded" hidden><strong id="activity-name"></strong><span>활동 예시</span><button type="button" id="fold">접기</button></div>
+          <div class="samples" aria-label="활동 예시 선택"><button data-sample="idle" aria-pressed="true">기본</button><button data-sample="music" aria-pressed="false">음악</button><button data-sample="call" aria-pressed="false">통화</button><button data-sample="torch" aria-pressed="false">손전등</button><button data-sample="card" aria-pressed="false">확장</button></div>
+          <p id="sample-note">활동이 없으면 순정 펀치홀만 남아요.</p>
+        </article>
+        <article class="sheet state"><div><h3 id="state-title">대기 중이에요</h3><p id="state-note">활동이 시작되면 알약이 나타나요.</p></div><button id="switch" class="switch" role="switch" type="button" aria-label="S 아일랜드 사용" aria-checked="true"><span></span></button></article>
+        <article class="sheet tiles"><button data-go="size"><b>크기와 위치</b><span>화면에 맞춰 1px씩 조절</span></button><button data-go="display"><b>표시 설정</b><span>대기와 보호 화면 설정</span></button></article>
+        <article class="sheet detail-row"><h3>활동을 선택해 보세요</h3><p>활동이 끝나면 펀치홀만 남아요. 알약과 독의 조작은 서로 달라요.</p></article>
+      </section>
+      <section id="panel-display" class="page" aria-labelledby="tab-display" hidden>
+        <header class="page-title"><h2>표시</h2></header>
+        <article class="sheet detail-row accent"><h3>필요할 때만</h3><p>알약이 보이는 상황을 선택하세요.</p></article>
+        <article class="sheet settings"><label><span><b>활동이 없을 때 숨기기</b><small>대기 중에는 순정 펀치홀만 보여요.</small></span><input id="idle-pref" type="checkbox" checked></label><label><span><b>전체 화면·게임에서 숨기기</b><small>전체 화면을 가리지 않아요.</small></span><input type="checkbox" checked></label><label><span><b>인스타그램에서 숨기기</b><small>기본값은 피드에서 표시예요.</small></span><input type="checkbox" id="insta-pref"></label></article>
+        <article class="sheet detail-row"><h3>보호 화면에는 표시하지 않아요</h3><p>금융·인증 앱과 잠금화면에는 표시와 조작이 제한돼요.</p></article>
+      </section>
+      <section id="panel-size" class="page" aria-labelledby="tab-size" hidden>
+        <header class="page-title"><h2>크기와 위치</h2></header>
+        <article class="sheet nudge-stage"><div class="grid" aria-hidden="true"><i></i></div><p>방향키나 숫자로 움직여 보세요.</p></article>
+        <article class="sheet position"><div class="dpad" aria-label="위치 방향키"><button data-step="0,-1" aria-label="위로 1px">↑</button><button data-step="-1,0" aria-label="왼쪽으로 1px">←</button><span aria-hidden="true"></span><button data-step="1,0" aria-label="오른쪽으로 1px">→</button><button data-step="0,1" aria-label="아래로 1px">↓</button></div><div class="axes"><label>X <input id="x" name="x" type="number" min="-80" max="80" value="0"></label><label>Y <input id="y" name="y" type="number" min="0" max="120" value="28"></label><button id="reset" type="button">정렬 복원</button></div></article>
+        <article class="sheet detail-row"><h3>섬세하게 조절하기</h3><p>실제 앱에서는 기본·활동·확장 위치를 따로 저장해요.</p></article>
+      </section>
+      <section id="panel-access" class="page" aria-labelledby="tab-access" hidden>
+        <header class="page-title"><h2>권한</h2></header>
+        <article class="sheet detail-row accent"><h3>필수 권한 두 가지</h3><p>알약 표시에는 접근성, 활동 확인에는 알림 접근이 필요해요. 브라우저에서는 권한을 요청하지 않아요.</p></article>
+        <article class="sheet detail-row"><h3>생체 인증 모션 미리보기</h3><div id="face" class="face" aria-hidden="true"><svg><use href="#access"/></svg></div><p id="face-note" role="status">기기 인증 없이 화면 효과만 재생해요.</p><div class="samples"><button data-face="ok">성공 모션</button><button data-face="fail">실패 모션</button></div></article>
+        <article class="sheet detail-row"><h3>기기에서만 실제 인증</h3><p>갤럭시에서 시스템 인증 창을 열어요. 얼굴이나 지문 정보를 앱에 저장하지 않아요.</p></article>
+      </section>
+    </main>
+    <nav id="dock" class="dock" aria-label="화면 선택"><div class="glass" aria-hidden="true"></div><div class="drop" aria-hidden="true"></div>
+      <button id="tab-home" data-tab="home" aria-controls="panel-home" aria-current="page"><svg aria-hidden="true"><use href="#home"/></svg>홈</button>
+      <button id="tab-display" data-tab="display" aria-controls="panel-display"><svg aria-hidden="true"><use href="#display"/></svg>표시</button>
+      <button id="tab-size" data-tab="size" aria-controls="panel-size"><svg aria-hidden="true"><use href="#size"/></svg>크기</button>
+      <button id="tab-access" data-tab="access" aria-controls="panel-access"><svg aria-hidden="true"><use href="#access"/></svg>권한</button>
+    </nav>
+  </section>
+</div>
+</html>

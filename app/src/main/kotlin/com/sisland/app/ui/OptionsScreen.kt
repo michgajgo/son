@@ -85,6 +85,13 @@ internal fun OptionsScreen(s: IslandState, controller: IslandController, section
 private fun StatusOptions(o: Options, controller: IslandController, tile: ()->Unit) {
     val context=LocalContext.current
     Sheet(gap=6.dp) {
+        Title("대기 화면")
+        OptionSwitch("활동이 없을 때 알약 숨기기",o.transparent,
+            "대기 중에는 펀치홀만 남겨요. 켜 둔 상태바 표시는 유지해요.") {
+            controller.options(o.copy(transparent=it,torchShortcut=if (it) false else o.torchShortcut))
+        }
+    }
+    Sheet(gap=6.dp) {
         Title("상태바와 잠금화면")
         OptionSwitch("S 아일랜드 상태바",o.cleanStatus,"카메라 양옆에 시간과 배터리를 표시해요.") { controller.options(o.copy(cleanStatus=it)) }
         if (o.cleanStatus || (o.showLocked && o.cleanLockStatus)) {
@@ -184,10 +191,7 @@ private fun ShapeOptions(o: Options, controller: IslandController) {
         IslandSlider("스와이프 감도",sensitivity,60f..160f,steps=9,move={sensitivity=it},
             finish={controller.options(o.copy(sensitivity=sensitivity.roundToInt()))})
         Detail("옆으로 밀면 알약은 숨기고 펼친 카드는 넘겨요.")
-        OptionSwitch("활동이 없을 때 숨기기",o.transparent) {
-            controller.options(o.copy(transparent=it,torchShortcut=if (it) false else o.torchShortcut))
-        }
-        OptionSwitch("빈 알약 길게 눌러 손전등",o.torchShortcut,"켜면 빈 알약을 표시해요. 카메라 권한이 필요해요.") {
+        OptionSwitch("빈 알약 길게 눌러 손전등",o.torchShortcut,"켜면 대기 중에도 알약을 표시해요. 카메라 권한이 필요해요.") {
             if (it && context.checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)
                 requestTorch.launch(Manifest.permission.CAMERA)
             else controller.options(o.copy(torchShortcut=it,transparent=if (it) false else o.transparent))
@@ -249,7 +253,7 @@ fun AppRules(o: Options,set: (Options)->Unit,back: ()->Unit) {
             runCatching {
                 pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
                     .distinctBy { it.activityInfo.packageName }.map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
-                    .sortedWith(compareByDescending<Pair<String,String>> { o.hideOverlayIn(it.first) }.thenBy { it.second })
+                    .sortedWith(compareByDescending<Pair<String,String>> { o.blocked(it.first) }.thenBy { it.second })
             }.getOrDefault(emptyList())
         }
     }
@@ -262,7 +266,7 @@ fun AppRules(o: Options,set: (Options)->Unit,back: ()->Unit) {
     if (rows==null) CircularProgressIndicator() else {
         if(rows.isEmpty()) Detail("일치하는 앱이 없어요.")
         rows.take(limit).forEach { (pkg,label) -> key(pkg) {
-            OptionSwitch(label,o.hideOverlayIn(pkg)) { block ->
+            OptionSwitch(label,o.blocked(pkg)) { block ->
                 set(if(block) o.copy(blocked=o.blocked+pkg,allowed=o.allowed-pkg) else o.copy(blocked=o.blocked-pkg,allowed=o.allowed+pkg))
             }
         } }

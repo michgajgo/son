@@ -21,12 +21,13 @@ data class IslandState(
     val options: Options = Options(), val pulse: Pulse? = null, val hasBackup: Boolean = false,
     val restarted: Boolean = false, val drift: Int = 0,
     val userEnabled: Boolean = false, val preview: Preview? = null, val keyguard: Boolean = false,
-    val pulseExpanded: Boolean = false, val pulseClosing: Boolean = false, val torch: TorchState = TorchState()
+    val pulseExpanded: Boolean = false, val pulseClosing: Boolean = false, val torch: TorchState = TorchState(),
+    val authenticating: Boolean = false
 ) {
     val active get() = phase == Phase.STARTING || phase == Phase.RUNNING
     val shouldRestore get() = userEnabled && loaded && phase == Phase.OFF && permissions.granted && accessibilityReady
     val connected get() = accessibilityReady && listenerReady
-    val visible get() = phase == Phase.RUNNING && reason == null && measurement?.hole != null &&
+    val visible get() = phase == Phase.RUNNING && !authenticating && reason == null && measurement?.hole != null &&
         (!keyguard || options.showLocked) && (preview != null || !options.transparent || queue.ordered.isNotEmpty() ||
         pulse != null || options.useStatusStrip(keyguard))
 }
