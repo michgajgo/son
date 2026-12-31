@@ -228,7 +228,7 @@ internal fun GlassToggle(checked: Boolean, onChange: (Boolean)->Unit) {
     val track=if (checked) Blue else MaterialTheme.colorScheme.outlineVariant
     val thumbColor=if (checked) MaterialTheme.colorScheme.onPrimary else Color.White
     val thumbTint=if (checked) thumbColor else Color(0xFFE4E4E7)
-    Box(Modifier.size(60.dp,48.dp).clip(CircleShape).semanticsLabel("샘손 사용")
+    Box(Modifier.size(60.dp,48.dp).clip(CircleShape).semanticsLabel("샘손 아일랜드 사용")
         .toggleable(checked,role=Role.Switch,onValueChange=onChange)
         .pointerInput(Unit) {
             var distance=0f

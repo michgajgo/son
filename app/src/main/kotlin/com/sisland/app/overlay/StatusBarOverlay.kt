@@ -62,7 +62,8 @@ private class Radio(val update: (String?)->Unit) : TelephonyCallback(),Telephony
 @RequiresApi(31)
 @Composable
 internal fun StatusBarOverlay(service: Context, screen: Screen, height: Int, nativeInset: Int,
-                              lens: Box, options: Options, noticeApps: List<String>, frame: () -> Frame?) {
+                              lens: Box?, options: Options, noticeApps: List<String>, maskLeft: Boolean=false,
+                              leftOnly: Boolean=false, frame: () -> Frame?) {
     val systemDark = isSystemInDarkTheme()
     val dark = when (options.ink) {
         StatusInk.AUTO -> systemDark
@@ -87,7 +88,7 @@ internal fun StatusBarOverlay(service: Context, screen: Screen, height: Int, nat
     var strength by remember { mutableStateOf<Int?>(null) }
     var radio by remember { mutableStateOf<String?>(null) }
     var carrier by remember { mutableStateOf("") }
-    DisposableEffect(service,options.clock24,options.carrier,options.networkLabel) {
+    DisposableEffect(service,options.clock24,options.carrier,options.networkLabel,leftOnly) {
         var alive = true
         fun refresh() {
             ringer = audio?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
@@ -125,7 +126,7 @@ internal fun StatusBarOverlay(service: Context, screen: Screen, height: Int, nat
                 }
             }
         }
-        runCatching {
+        if (!leftOnly) runCatching {
             if (network!=null) {
                 lastNetwork=network.activeNetwork
                 connection=network.getNetworkCapabilities(lastNetwork).connection()
@@ -134,8 +135,8 @@ internal fun StatusBarOverlay(service: Context, screen: Screen, height: Int, nat
         }
         val bars = Bars { if (alive) strength=it }
         val data = Radio { if (alive) radio=it }
-        runCatching { phone?.registerTelephonyCallback(service.mainExecutor,bars) }
-        if (options.networkLabel) runCatching { phone?.registerTelephonyCallback(service.mainExecutor,data) }
+        if (!leftOnly) runCatching { phone?.registerTelephonyCallback(service.mainExecutor,bars) }
+        if (!leftOnly && options.networkLabel) runCatching { phone?.registerTelephonyCallback(service.mainExecutor,data) }
         onDispose {
             alive=false
             runCatching { service.unregisterReceiver(receiver) }
@@ -151,18 +152,26 @@ internal fun StatusBarOverlay(service: Context, screen: Screen, height: Int, nat
     } }
 
     Canvas(Modifier.fillMaxWidth().height(with(LocalDensity.current) { height.toDp() })) {
-        val lanes=StatusLanes.calculate(screen,nativeInset,height,lens,frame()?.bounds) ?: return@Canvas
+        val body=frame()?.bounds
+        val lanes=StatusLanes.calculate(screen,nativeInset,height,lens,body) ?: return@Canvas
         val u=size.width/393f
+        if (maskLeft && lens!=null) {
+            // No sampling of other apps. Cover only the leading interval, then restore
+            // a single live clock. The surface touch region excludes this strip.
+            val band=nativeInset.takeIf { it>0 }?.coerceAtMost(height) ?: height
+            drawRect(if (dark) Color(0xFF101012) else Color(0xFFF3F3F5),
+                size=Size(lens.left.toFloat(),band.toFloat()))
+        }
         val left=lanes.leadingRoom.toFloat()
         val right=lanes.trailingRoom.toFloat()
-        val y=lanes.baseline
+        val y=if (maskLeft && nativeInset>0) nativeInset*.5f else lanes.baseline
         val textColor=if (dark) statusText else statusDarkText
         fun text(label: String,x: Float,px: Float,color: Color) {
             paint.textSize=px; paint.color=color.toArgb()
             drawContext.canvas.nativeCanvas.drawText(label,x,-(paint.ascent()+paint.descent())*.5f,paint)
         }
-        val clockAlpha=((left/u-31f)/18f).coerceIn(0f,1f)
-        if (clockAlpha>0f) translate(lanes.leadingStart.toFloat(),y) {
+        val clockAlpha=((left/u-34f)/24f).coerceIn(0f,1f)
+        if (clockAlpha>0f) translate(lanes.leadingStart-9*u*(1f-clockAlpha),y) {
             val ink=textColor.copy(alpha=clockAlpha)
             val label=if (carrier.isNotBlank() && left>92*u) "$carrier  $time" else time
             paint.textSize=16*u
@@ -182,7 +191,8 @@ internal fun StatusBarOverlay(service: Context, screen: Screen, height: Int, nat
                 else drawCircle(ink,2.8f*u,Offset(x,0f))
             }
         }
-        val amount=((right/u-31f)/33f).coerceIn(0f,1f)
+        if (leftOnly) return@Canvas
+        val amount=((right/u-37f)/38f).coerceIn(0f,1f)
         if (amount<=0f) return@Canvas
         val ink=textColor.copy(alpha=amount)
         val data=options.networkLabel && connection!=Connection.OTHER && right>64*u
@@ -191,7 +201,7 @@ internal fun StatusBarOverlay(service: Context, screen: Screen, height: Int, nat
         val extra=if (quiet) 15f else 0f
         val width=normalWidth+extra
         val statusScale=min(u,right/width)
-        translate(lanes.trailingEnd-normalWidth*statusScale,y) {
+        translate(lanes.trailingEnd-normalWidth*statusScale+9*u*(1f-amount),y) {
             scale(statusScale,statusScale,Offset.Zero) {
                 if (quiet) {
                     val stroke=Stroke(1.6f,cap=StrokeCap.Round)

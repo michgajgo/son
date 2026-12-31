@@ -147,11 +147,12 @@ internal fun Badge(item: LiveItem,spectrum: Boolean) {
 @Composable
 internal fun TimerNumber(item: LiveItem, now: Long, sp: Int) {
     val value=item.compactValue(now)
-    val text=value ?: "–:––"
+    val text=value ?: if (sp<12) "시계" else if (sp>20) "시계에서 확인" else "시계 열기"
     // The outline can be moving while the timer ticks. Keep the readout steady within it.
     BasicText(text,modifier=if (value==null) Modifier.semantics { contentDescription="시간을 확인할 수 없어요" } else Modifier,
         style=TextStyle(color=amber,fontWeight=FontWeight.SemiBold,
-            fontSize=(if (text.length>5) sp*.81f else sp.toFloat()).sp,fontFeatureSettings="tnum"),
+            fontSize=(when { value==null -> minOf(sp,12).toFloat(); text.length>7 -> sp*.69f
+                text.length>5 -> sp*.8f; else -> sp.toFloat() }).sp,fontFeatureSettings="tnum"),
         maxLines=1,softWrap=false)
 }
 

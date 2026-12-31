@@ -67,6 +67,11 @@ data class Measurement(val screen: Screen, val hole: Box?, val statusInset: Int 
 }
 
 object CutoutGeometry {
+    // A top-attached safe inset is not the diameter of a round front camera.
+    // Only trim the empty strip above it when no tighter path is available.
+    fun camera(box: Box): Box = if (box.top==0 && box.height>box.width && box.width>0)
+        box.copy(top=box.bottom-box.width) else box
+
     fun detect(screen: Screen, rects: List<Box>, safeTop: Int): Box? {
         if (!screen.portrait) return null
         return rects.distinct().singleOrNull {
@@ -94,7 +99,7 @@ object PillBoundsCalculator {
 
     // Size the resting capsule in dp. The lens and the display constrain extreme zoom levels.
     const val IDLE_WIDTH_DP = 126
-    const val HEIGHT_DP = 37
+    const val HEIGHT_DP = 36
     fun compactRadius(height: Int, percent: Int): Float = height * .5f * percent.coerceIn(0,100) / 100f
 
     // The reference activity begins about 10pt from the top (37px on a 1440px display).

@@ -53,6 +53,26 @@ class LiveActivityTest {
         assertEquals("00:00",long.compactValue(tick+9_000_000))
         assertNull(long.copy(clock=null).compactValue(tick))
     }
+    @Test fun oneUiChipDeadlineTicksEvenWithoutNotificationCountdownFlags() {
+        val now=1_800_000L
+        val wall=1_800_000_000_000L
+        val expected=ClockReading(now+414_000L,true)
+        for (base in listOf(expected.anchorMs,wall+414_000L)) {
+            val chip=LiveClock.fromView(base,now,wall,countsDown=false,timer=true)
+            assertEquals(expected,chip)
+            val reading=LiveClock.fromNotification(true,false,wall,now,wall,wall-3000,false,null,null) { chip }!!
+            assertEquals("06:54",LiveClock.format(reading.seconds(now)))
+            assertEquals("06:53",LiveClock.format(reading.seconds(now+1000)))
+            val frozen=LiveClock.preserve(reading,true,true,now+2000)!!
+            assertEquals(412L,frozen.seconds(now+88000))
+            assertEquals(411L,LiveClock.preserve(frozen,true,false,now+90000)!!.seconds(now+91000))
+        }
+        assertNull(LiveClock.fromView(0,now,wall,true,true))
+        assertNull(LiveClock.fromView(now+800000000,now,wall,false,true))
+        assertNull(LiveClock.fromView(now+1000,now,wall,false,false))
+        assertEquals(ClockReading(now-5000,false),LiveClock.fromView(now-5000,now,wall,false,false))
+    }
+
     @Test fun pausedTimerIsStationaryAndTextFallbackAccountsForDeliveryAge() {
         val paused = LiveClock.reading(true,true,10000,2000,null,30,5000)!!
         assertEquals(30L,paused.seconds(900000)); assertEquals(0L,paused.nextDelay(2000))

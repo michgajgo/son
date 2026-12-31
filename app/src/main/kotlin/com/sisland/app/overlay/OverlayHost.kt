@@ -122,8 +122,10 @@ class OverlayHost(private val service: IslandAccessibilityService) {
             val window = viewport ?: return@setContent
             if (Build.VERSION.SDK_INT >= 33 && current.barHeight > 0) {
                 StatusBarOverlay(service,current.morph.layout.screen,current.barHeight,current.statusInset,
-                    current.morph.layout.lens,current.options,current.noticeApps) {
-                    if (current.showPill) drawn ?: first else null
+                    current.morph.layout.lens,current.options,current.noticeApps,
+                    maskLeft=current.options.maskNowBar(current.locked),
+                    leftOnly=!current.options.useStatusStrip(current.locked) || !current.options.nativeIconsHidden) {
+                    drawn ?: first
                 }
             }
             IslandRenderer(current, window, actions, onError = { misplaced() }, onBusy = { busy ->

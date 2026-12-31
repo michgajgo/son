@@ -21,7 +21,10 @@ data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, v
         val radius = (from.radius + (target.radius - from.radius) * fraction)
             .coerceIn(0f,min(w,h)/2f)
         val manual = if (from.manualY || target.manualY) y.coerceAtLeast(0) else -1
-        if (target.box == lens && target.radius > 0f && w <= lens.width + ceil(radius).toInt() * 2) {
+        // fit() protects the *corners* of a rectangular cutout. In the first and last
+        // few frames the lens is round: applying that cap limit squares off the opening.
+        if ((a == lens || b == lens || from.radius*2 > a.width-lens.width) &&
+            w <= lens.width + ceil(radius).toInt() * 2 && y <= screen.height-lens.height) {
             val hw = w.coerceIn(lens.width, screen.width)
             val hh = h.coerceIn(lens.height, screen.height - y)
             val cx = a.centerX + (b.centerX - a.centerX) * fraction

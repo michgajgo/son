@@ -1,5 +1,6 @@
 package com.sisland.app.overlay
 
+import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -14,8 +15,10 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.sisland.app.state.CardStyle
+import com.sisland.app.state.StatusInk
 import com.sisland.app.state.Mini
 import com.sisland.app.state.IslandGesture
 import com.sisland.app.state.resolveGesture
@@ -84,7 +87,7 @@ internal fun Stagger(wait: Long,content: @Composable RowScope.() -> Unit) {
     val phase = remember(direct) { Animatable(if (direct) 1f else 0f) }
     LaunchedEffect(phase) {
         if (!direct) {
-            delay(wait.coerceAtMost(45L))
+            delay(wait.coerceAtMost(115L))
             phase.animateTo(1f,spring(.85f,530f))
         }
     }
@@ -306,7 +309,28 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                 }
                 key(expanded?.key,scene.pulse,body.map { it.key to it.face }) {
                     when {
-                        expanded!=null -> ExpandedCard(expanded,scene.morph.header,actions,scene.spectrum)
+                        expanded!=null -> {
+                            val screen=scene.morph.layout.screen
+                            val b=target.main.box
+                            val inCard=scene.morph.nativeInset>0 && scene.options.useStatusStrip(scene.locked) &&
+                                b.top>=scene.morph.nativeInset && b.width>=screen.points(275f)
+                            if (inCard && Build.VERSION.SDK_INT>=31) {
+                                // One UI owns the top row. Put the optional detail row INSIDE
+                                // the expanding card, where it shares its scale and fade.
+                                val gutter=screen.points(22f)
+                                val strip=screen.copy(width=b.width-2*gutter)
+                                val h=strip.points(28f)
+                                Column(Modifier.fillMaxSize()) {
+                                    Box(Modifier.padding(horizontal=with(density){gutter.toDp()})) {
+                                        StatusBarOverlay(LocalContext.current,strip,h,h,null,
+                                            scene.options.copy(ink=StatusInk.WHITE),scene.noticeApps) { null }
+                                    }
+                                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                                        ExpandedCard(expanded,0,actions,scene.spectrum)
+                                    }
+                                }
+                            } else ExpandedCard(expanded,scene.morph.header,actions,scene.spectrum)
+                        }
                         scene.pulseExpanded && scene.pulse!=null && notice!=null -> NoticeCard(notice,scene.morph.header,
                             open={ latest.event(scene.pulse,PulseAction.OPEN) },
                             close={ latest.event(scene.pulse,PulseAction.DISMISS) })

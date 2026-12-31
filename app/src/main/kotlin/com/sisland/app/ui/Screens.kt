@@ -91,12 +91,13 @@ private fun summary(s: IslandState) = when {
 }
 
 @Composable
-internal fun HomeScreen(s: IslandState, controller: IslandController, setup: () -> Unit,
+internal fun HomeScreen(s: IslandState, controller: IslandController, setup: () -> Unit, access: () -> Unit,
                         calibrate: () -> Unit, options: (Section) -> Unit) {
     val ready = s.permissions.granted
     val state = when {
         !ready -> "권한 필요"
         s.phase == Phase.STARTING -> "연결 중"
+        s.visible && s.options.transparent && s.queue.visible.isEmpty() && s.pulse==null -> "활동 대기"
         s.visible -> "표시 중"
         s.active && s.reason != null -> "일시 숨김"
         s.active -> "활동 대기"
@@ -108,7 +109,7 @@ internal fun HomeScreen(s: IslandState, controller: IslandController, setup: () 
         s.active && s.reason == null -> Positive
         else -> Muted
     }
-    Header("샘손") { Tag(state,color,color.copy(alpha=.11f)) }
+    Header("샘손 아일랜드") { Tag(state,color,color.copy(alpha=.11f)) }
     PreviewCard(s)
     Sheet {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -123,12 +124,14 @@ internal fun HomeScreen(s: IslandState, controller: IslandController, setup: () 
                 }
                 Detail(summary(s))
             }
-            if (!ready && !s.userEnabled) Action("권한 설정",onClick=setup)
+            if (!s.permissions.accessibility && !s.userEnabled) Action("접근성 켜기",onClick=access)
+            else if (!ready && !s.userEnabled) Action("권한 설정",onClick=setup)
             else GlassToggle(s.userEnabled) {
                 if (!it) controller.stop() else if (!ready) setup() else controller.start()
             }
         }
-        if ((!ready && s.userEnabled) || s.reason in listOf(Reason.WINDOW,Reason.DISCONNECTED,Reason.TIMEOUT))
+        if (!s.permissions.accessibility && s.userEnabled) Action("접근성 켜기",onClick=access)
+        else if ((!ready && s.userEnabled) || s.reason in listOf(Reason.WINDOW,Reason.DISCONNECTED,Reason.TIMEOUT))
             Action("권한 확인",onClick=setup)
         if (s.reason in listOf(Reason.POSITION,Reason.NO_CUTOUT))
             Action("다시 측정") { if (s.active) controller.remeasure() else controller.start() }

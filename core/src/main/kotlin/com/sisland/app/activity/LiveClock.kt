@@ -16,6 +16,16 @@ data class ClockReading(val anchorMs: Long, val countdown: Boolean, val paused: 
 }
 
 object LiveClock {
+    // One UI can send an elapsedRealtime deadline in a standalone Chronometer
+    // without setting either of the framework Notification countdown flags.
+    fun fromView(base: Long, elapsed: Long, wall: Long, countsDown: Boolean, timer: Boolean): ClockReading? {
+        if (base <= 0L) return null
+        val delta = if (base > 1_000_000_000_000L) base - wall else base - elapsed
+        val down = countsDown || (timer && delta > 0L)
+        if (down && delta !in -3000L..604800000L || !down && delta !in -604800000L..0L) return null
+        return ClockReading(elapsed + delta, down)
+    }
+
     private val duration = Regex("""(?<![\d:])(?:(\d{1,3}):)?(\d{1,2}):([0-5]\d)(?:[.,]\d{1,3})?(?![\d:])""")
     private val colon = Regex("""\s*:\s*""")
     private val korean = Regex("""(?<!\d)(?=\d+\s*(?:시간|분|초))(?:(\d{1,3})\s*시간\s*)?(?:(\d{1,2})\s*분\s*)?(?:(\d{1,2})\s*초)?""")

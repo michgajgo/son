@@ -9,12 +9,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OptionsJsonTest {
-    @Test fun anOldBackupKeepsItsOverlaySettingAndManualCalibration() {
+    @Test fun anOldBackupSwitchesToLensIdleWithoutLosingManualCalibration() {
         val previous="""{"preset":"LARGE","transparent":false,"fullscreen":true,"blocked":["test.hidden"],"statusStrip":true,"ink":"WHITE"}"""
         val backup=JSONObject().put("options",previous).put("profile_0_1440_3120_560",
             "0,0,100,100,100,100,10,160,0,42,4,100,100,0,35,36,37")
         val options=OptionsJson.decode(backup.getString("options"))
-        assertFalse(options.transparent)
+        assertTrue(options.transparent)
+        assertFalse(options.nativeIconsHidden || options.hideNowBar)
+        val migrated=OptionsJson.decode("""{"transparent":false,"torchShortcut":true}""")
+        assertTrue(migrated.transparent && !migrated.torchShortcut)
         assertTrue(options.fullscreen && options.cleanStatus)
         assertEquals(setOf("test.hidden"),options.blocked)
         assertEquals(StatusInk.WHITE,options.ink)
@@ -24,7 +27,8 @@ class OptionsJsonTest {
     }
 
     @Test fun dockSettingRoundTripsWithoutChangingOtherKeys() {
-        val options=Options(dockTransparency=78,transparent=false,showLocked=false,carrier=true,eventMs=6500)
+        val options=Options(dockTransparency=78,transparent=false,showLocked=false,carrier=true,eventMs=6500,
+            hideNowBar=true,nativeIconsHidden=true,torchShortcut=true)
         val raw=OptionsJson.encode(options)
         val fields=JSONObject(raw)
         assertTrue(fields.has("transparent") && fields.has("showLocked") && fields.has("carrier"))

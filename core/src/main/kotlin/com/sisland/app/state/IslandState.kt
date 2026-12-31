@@ -29,7 +29,7 @@ data class IslandState(
     val connected get() = accessibilityReady && listenerReady
     val visible get() = phase == Phase.RUNNING && !authenticating && reason == null && measurement?.hole != null &&
         (!keyguard || options.showLocked) && (preview != null || !options.transparent || queue.ordered.isNotEmpty() ||
-        pulse != null || options.useStatusStrip(keyguard))
+        pulse != null || options.useStatusStrip(keyguard) || (userEnabled && options.maskNowBar(keyguard)))
 }
 
 sealed interface IslandEvent {

@@ -17,7 +17,12 @@ data class Frame(val main: Pill, val bubble: Box? = null, val opposite: Box? = n
     }
 }
 
-data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
+data class Morph(val layout: LiveLayout, val target: Frame, val header: Int, val nativeInset: Int = 0) {
+    fun preservingStatus(inset: Int): Morph {
+        val safe=StatusLanes.clearNative(layout.screen,inset,target)
+        return copy(layout=layout.copy(target=safe.main),target=safe,nativeInset=inset)
+    }
+
     fun lensOnly(): Morph {
         val lens=layout.lens
         val pill=Pill(lens,min(lens.width,lens.height)/2f)
@@ -47,7 +52,8 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int) {
             return Box(mix(a.left,b.left),mix(a.top,b.top),mix(a.right,b.right),mix(a.bottom,b.bottom))
                 .takeIf { it.inside(layout.screen) }
         }
-        return Frame(body,blend(from.bubble,target.bubble),blend(from.opposite,target.opposite))
+        return StatusLanes.clearNative(layout.screen,nativeInset,
+            Frame(body,blend(from.bubble,target.bubble),blend(from.opposite,target.opposite)))
     }
 
     companion object {

@@ -63,6 +63,8 @@ internal object OptionsJson {
     fun encode(o: Options) = JSONObject().apply {
         put("preset",o.preset.name); put("side",o.side.name); put("sense",o.sensitivity)
         put("hide",o.hideText); put("banners",o.banners); put("transparent",o.transparent)
+        put("lensIdleV2",true)
+        put("hideNowBar",o.hideNowBar); put("nativeIconsHidden",o.nativeIconsHidden)
         put("drift",o.drift); put("fullscreen",o.fullscreen)
         put("statusStrip",o.cleanStatus); put("lockStatusStrip",o.cleanLockStatus)
         put("noticeMs",o.noticeMs.bannerRange()); put("eventMs",o.eventMs.bannerRange())
@@ -80,9 +82,12 @@ internal object OptionsJson {
             val a = obj.optJSONArray(key) ?: return emptySet()
             return (0 until a.length()).map { a.getString(it) }.toSet()
         }
+        // Older builds persisted an opaque idle pill even without an explicit choice.
+        // Migrate that default once; a later manual opt-in survives save and restore.
+        val lensIdle = !obj.optBoolean("lensIdleV2",false) || obj.optBoolean("transparent",true)
         Options(Preset.valueOf(obj.optString("preset","NORMAL")), Side.valueOf(obj.optString("side","RIGHT")),
             obj.optInt("sense",100).coerceIn(60,160),obj.optBoolean("hide",true),obj.optBoolean("banners",true),
-            obj.optBoolean("transparent",json==null),obj.optBoolean("drift",true),obj.optBoolean("fullscreen",true),
+            lensIdle,obj.optBoolean("drift",true),obj.optBoolean("fullscreen",true),
             packages("blocked"), packages("allowed"),obj.optBoolean("keyboard",false),
             obj.optBoolean("secure",false),obj.optBoolean("spectrum",false),
             cleanStatus=obj.optBoolean("statusStrip",false),showLocked=obj.optBoolean("showLocked",true),
@@ -90,9 +95,10 @@ internal object OptionsJson {
             noticeMs=obj.optInt("noticeMs",4500).bannerRange(),eventMs=obj.optInt("eventMs",3000).bannerRange(),
             clock24=obj.optBoolean("clock24",false),carrier=obj.optBoolean("carrier",false),
             networkLabel=obj.optBoolean("networkLabel",true),
-            torchShortcut=obj.optBoolean("torchShortcut",false),
+            torchShortcut=!lensIdle && obj.optBoolean("torchShortcut",false),
             referenceEvents=obj.optBoolean("referenceEvents",obj.optInt("eventMs",3000)==3000),
             ink=StatusInk.entries.firstOrNull { it.name==obj.optString("ink") } ?: StatusInk.AUTO,
-            dockTransparency=obj.optInt("dockTransparency",DEFAULT_DOCK_TRANSPARENCY).dockTransparencyRange())
+            dockTransparency=obj.optInt("dockTransparency",DEFAULT_DOCK_TRANSPARENCY).dockTransparencyRange(),
+            hideNowBar=obj.optBoolean("hideNowBar",false),nativeIconsHidden=obj.optBoolean("nativeIconsHidden",false))
     }.getOrDefault(Options())
 }

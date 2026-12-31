@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">샘손</string>
+    <string name="app_name">샘손 아일랜드</string>
     <string name="service_description">아일랜드와 선택한 상태바를 표시하고 보호 앱에서 숨기기 위해 앱과 창 종류를 확인합니다. 화면을 캡처하지 않습니다. 글자와 입력값은 조회하지 않습니다.</string>
 </resources>

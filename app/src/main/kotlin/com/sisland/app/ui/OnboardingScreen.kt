@@ -33,7 +33,7 @@ internal fun OnboardingScreen(s: IslandState, unrestricted: Boolean, launchSetti
     val p = s.permissions
     val count = listOf(p.accessibility,p.notifications).count { it }
     ScrollPage {
-        Header(if (s.onboarded) "권한·진단" else "샘손 설정") {
+        Header(if (s.onboarded) "권한·진단" else "샘손 아일랜드 설정") {
             if (s.onboarded) TextButton(onClick=done) { Text("완료") }
         }
         Sheet(gap=14.dp) {
@@ -47,6 +47,16 @@ internal fun OnboardingScreen(s: IslandState, unrestricted: Boolean, launchSetti
             }
             LinearProgressIndicator(progress={count/2f},modifier=Modifier.fillMaxWidth().height(8.dp).clip(Inner),
                 color=Blue,trackColor=MaterialTheme.colorScheme.outlineVariant,drawStopIndicator={})
+            if (!p.accessibility) {
+                Button(onClick={ launchSettings(Destination.ACCESS) },modifier=Modifier.fillMaxWidth()) {
+                    Text("접근성 켜기")
+                }
+                Detail("설치된 앱 목록이 열리면 ‘샘손 아일랜드’를 선택하고 사용을 켜 주세요.")
+            } else if (!p.notifications) {
+                Button(onClick={ launchSettings(Destination.NOTIFICATIONS) },modifier=Modifier.fillMaxWidth()) {
+                    Text("알림 접근 허용하기")
+                }
+            }
         }
         Sheet(gap=2.dp,padding=18.dp) {
             OptionSwitch("접근성 서비스",p.accessibility,

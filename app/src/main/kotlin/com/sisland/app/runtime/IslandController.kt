@@ -499,7 +499,7 @@ class IslandController(private val app: Application) {
         val ok=torch?.set(on,strength)==true
         if (!ok) {
             val granted=app.checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED
-            val text=if (granted) "지금은 손전등을 사용할 수 없어요." else "샘손 홈에서 손전등 제어를 허용해 주세요."
+            val text=if (granted) "지금은 손전등을 사용할 수 없어요." else "샘손 아일랜드 홈에서 손전등 제어를 허용해 주세요."
             android.widget.Toast.makeText(app,text,android.widget.Toast.LENGTH_SHORT).show()
         }
         return ok

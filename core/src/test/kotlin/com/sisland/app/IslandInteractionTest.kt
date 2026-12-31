@@ -142,6 +142,36 @@ class IslandInteractionTest {
         assertFalse(state.copy(options=state.options.copy(cleanStatus=false)).visible)
     }
 
+    @Test fun nowBarMaskIsOnlyPresentWhileEnabledAndUnlocked() {
+        val active=IslandState(phase=Phase.RUNNING,measurement=m,userEnabled=true,options=Options(hideNowBar=true))
+        assertTrue(active.visible)
+        assertFalse(active.copy(userEnabled=false).visible)
+        assertFalse(active.copy(keyguard=true).visible)
+        assertFalse(active.copy(reason=Reason.PROTECTED).visible)
+        assertFalse(active.copy(authenticating=true).visible)
+        assertFalse(active.copy(phase=Phase.OFF).visible)
+    }
+
+    @Test fun nativeClockAndBatteryHaveClearanceThroughoutExpansionAndReversal() {
+        val base=PillBoundsCalculator.calculate(m,Calibration())!!
+        val compact=Morph.make(base,m,1,false,false,Options()).preservingStatus(m.statusInset)
+        assertEquals(m.hole,compact.layout.lens)
+        assertTrue(compact.target.bounds.top<m.statusInset)
+        for (style in listOf(CardStyle.FULL,CardStyle.TIMER)) {
+            val wide=Morph.make(base,m,1,true,false,Options(),style=style).preservingStatus(m.statusInset)
+            assertTrue(wide.target.bounds.top>=m.statusInset)
+            for (f in 0..100) {
+                val t=f/100f
+                for (frame in listOf(wide.at(compact.target,t),compact.at(wide.target,t))) {
+                    val b=frame.bounds
+                    if (b.left<screen.points(86f) || b.right>screen.width-screen.points(86f))
+                        assertTrue("$f: $b",b.top>=m.statusInset)
+                    assertTrue(b.inside(screen))
+                }
+            }
+        }
+    }
+
     @Test fun torchContractsToAPersistentIconThenResetsOnStop() {
         val c=Calibration(activeTopPx=49)
         val idle=PillBoundsCalculator.calculate(m,c)!!

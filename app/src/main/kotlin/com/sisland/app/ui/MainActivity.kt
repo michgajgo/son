@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sisland.app.*
 import com.sisland.app.R
 import com.sisland.app.overlay.DisplayMeasurement
+import com.sisland.app.service.IslandAccessibilityService
 import com.sisland.app.service.IslandNotificationListener
 import com.sisland.app.service.IslandTileService
 import com.sisland.app.state.Phase
@@ -81,7 +82,7 @@ class MainActivity : ComponentActivity() {
                         Page.OPTIONS -> OptionsScreen(s,island,section,{ section=it },{ navigate(Page.APPS) },::requestTile)
                         Page.APPS -> ScrollPage { AppRules(s.options,island::options,::back) }
                         Page.HOME -> ScrollPage {
-                            HomeScreen(s,island,{ navigate(Page.PERMISSIONS) },{ navigate(Page.SIZE) }) {
+                            HomeScreen(s,island,{ navigate(Page.PERMISSIONS) },{ settings(Destination.ACCESS) },{ navigate(Page.SIZE) }) {
                                 section=it
                                 navigate(Page.OPTIONS)
                             }
@@ -152,7 +153,17 @@ class MainActivity : ComponentActivity() {
     private fun settings(destination: Destination) {
         val info = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())
         val choices = when (destination) {
-            Destination.ACCESS -> listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            Destination.ACCESS -> {
+                val component=ComponentName(this,IslandAccessibilityService::class.java).flattenToString()
+                val args=Bundle().apply { putString(":settings:fragment_args_key",component) }
+                listOf(
+                    Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").setPackage("com.android.settings")
+                        .putExtra(Intent.EXTRA_COMPONENT_NAME,component),
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).setPackage("com.android.settings")
+                        .putExtra(":settings:fragment_args_key",component)
+                        .putExtra(":settings:show_fragment_args",args),
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
             Destination.NOTIFICATIONS -> listOf(
                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
                     Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
@@ -162,10 +173,10 @@ class MainActivity : ComponentActivity() {
             Destination.INFO -> emptyList()
         }
         for (intent in choices + info) if (runCatching { startActivity(intent) }.isSuccess) return
-        toast("설정 앱에서 샘손을 찾아 주세요.")
+        toast("설정 앱에서 샘손 아일랜드를 찾아 주세요.")
     }
     private fun requestTile() {
-        val help = "빠른 설정을 내려 편집에서 샘손을 추가해 주세요."
+        val help = "빠른 설정을 내려 편집에서 샘손 아일랜드를 추가해 주세요."
         if (Build.VERSION.SDK_INT < 33) { toast(help); return }
         runCatching {
             requireNotNull(getSystemService(StatusBarManager::class.java)).requestAddTileService(

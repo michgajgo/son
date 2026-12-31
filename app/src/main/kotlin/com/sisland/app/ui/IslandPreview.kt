@@ -34,7 +34,7 @@ import com.sisland.app.overlay.*
 import com.sisland.app.state.*
 import kotlin.math.roundToInt
 
-private enum class Sample(val label: String) { IDLE("기본"), MUSIC("음악"), CALL("통화"), TORCH("손전등"), EXPANDED("확장") }
+private enum class Sample(val label: String) { IDLE("대기"), TIMER("타이머"), MUSIC("음악"), CALL("통화"), TORCH("손전등"), EXPANDED("확장") }
 
 // Only the in-app illustration can fall back to a sample screen. Never publish it to the service.
 private val sampleDisplay = Measurement(Screen(1179,2556,480,0,-1),Bounds(560,55,619,114),140)
@@ -51,9 +51,12 @@ internal fun PreviewCard(s: IslandState) {
         mutableStateOf(Track("Midnight Drive",true,null,222000,84000,SystemClock.elapsedRealtime()))
     }
     val call = remember { ClockReading(SystemClock.elapsedRealtime()-84000L,false) }
+    var timer by remember(mode) { mutableStateOf(ClockReading(SystemClock.elapsedRealtime()+414000L,true)) }
     val torch = TorchState(true,true,strength,5)
     val item = when (mode) {
         Sample.IDLE -> null
+        Sample.TIMER -> LiveItem("demo-timer",Kind.TIMER,0,face=Face.TIMER,clock=timer,durationSec=414L,
+            controls=setOf(if (timer.paused) Control.RESUME else Control.PAUSE,Control.CANCEL,Control.OPEN))
         Sample.CALL -> LiveItem("demo-call",Kind.CALL,0,face=Face.CALL,clock=call,
             controls=setOf(Control.END,Control.SPEAKER))
         Sample.TORCH -> LiveItem(TorchState.KEY,Kind.PROGRESS,0,face=Face.TORCH,torch=torch)
@@ -64,7 +67,7 @@ internal fun PreviewCard(s: IslandState) {
     fun select(next: Sample) { mode=next; detail=false }
     fun expand(open: Boolean) {
         when (mode) {
-            Sample.CALL, Sample.TORCH -> detail=open
+            Sample.CALL, Sample.TORCH, Sample.TIMER -> detail=open
             else -> select(if (open) Sample.EXPANDED else Sample.MUSIC)
         }
     }
@@ -77,7 +80,9 @@ internal fun PreviewCard(s: IslandState) {
             Control.SPEAKER -> muted=!muted
             Control.SEEK -> if (mode==Sample.TORCH) strength=torch.level(value.toInt())
                 else track=Track(track.title,track.playing,null,track.duration,value,now)
-            Control.PLAY,Control.PAUSE -> track=Track(track.title,command==Control.PLAY,null,track.duration,track.positionAt(now),now)
+            Control.PLAY,Control.PAUSE,Control.RESUME -> if (mode==Sample.TIMER) {
+                timer=LiveClock.preserve(timer,true,command==Control.PAUSE,now) ?: timer
+            } else track=Track(track.title,command==Control.PLAY,null,track.duration,track.positionAt(now),now)
             Control.NEXT,Control.PREVIOUS -> {
                 val names=listOf("Midnight Drive","Blue Hour","Sunlit")
                 index=Math.floorMod(index+if (command==Control.NEXT) 1 else -1,names.size)
@@ -87,7 +92,7 @@ internal fun PreviewCard(s: IslandState) {
         }
         true
     },{ expand(it!=null) },{ select(Sample.IDLE) })
-    val state = IslandState(measurement=measurement,calibration=s.calibration,
+    val state = IslandState(measurement=measurement,calibration=s.calibration,userEnabled=true,
         options=s.options.copy(spectrum=false,torchShortcut=false),torch=torch,
         queue=ActivityQueue(listOfNotNull(item),expanded=item?.key?.takeIf { expanded }))
     val scene = buildScene(requireNotNull(PillBoundsCalculator.calculate(measurement,s.calibration,s.options.preset.scale)),
@@ -170,7 +175,7 @@ private fun Stage(scene: Scene, measurement: Measurement, actions: Interactions,
                 if (!guides && Build.VERSION.SDK_INT>=31) {
                     StatusBarOverlay(context,screen,measurement.statusHeight,measurement.statusInset,hole,
                         scene.options,emptyList()) {
-                        frame.takeIf { scene.showPill }
+                        frame
                     }
                 }
                 IslandRenderer(scene,window,actions) { drawn,_ -> frame=drawn }

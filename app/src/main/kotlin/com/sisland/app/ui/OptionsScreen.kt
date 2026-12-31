@@ -106,25 +106,35 @@ private fun StatusOptions(o: Options, controller: IslandController, tile: ()->Un
     }
     Sheet(gap=6.dp) {
         Title("상태바와 잠금화면")
-        OptionSwitch("샘손 상태바",o.cleanStatus,"카메라 양옆에 시간과 배터리를 표시해요.") { controller.options(o.copy(cleanStatus=it)) }
+        OptionSwitch("Now Bar 가리기",o.hideNowBar,
+            "아일랜드를 켜면 화면 왼쪽 위를 단색으로 덮고 시계를 다시 표시해요. Now Brief와 주변 알림 아이콘도 함께 가려져요. 잠금화면에는 적용하지 않아요.") {
+            controller.options(o.copy(hideNowBar=it))
+        }
+        OptionSwitch("샘손 상태바",o.cleanStatus,"기본 시계와 배터리 아래로 카드를 펼치고, 카드 안에 시간과 연결 상태를 표시해요.") { controller.options(o.copy(cleanStatus=it)) }
         if (o.cleanStatus || (o.showLocked && o.cleanLockStatus)) {
+            OptionSwitch("기본 아이콘을 이미 숨겼어요",o.nativeIconsHidden,
+                "QuickStar로 삼성 시계와 배터리를 숨긴 경우에만 켜세요. 카드 대신 카메라 양옆에 표시해요.") {
+                controller.options(o.copy(nativeIconsHidden=it))
+            }
+        }
+        if (o.cleanStatus || o.hideNowBar || (o.showLocked && o.cleanLockStatus)) {
             OptionSwitch("24시간제",o.clock24) { controller.options(o.copy(clock24=it)) }
             OptionSwitch("통신사 이름 표시",o.carrier) { controller.options(o.copy(carrier=it)) }
             OptionSwitch("Wi-Fi·모바일 데이터 표시",o.networkLabel) { controller.options(o.copy(networkLabel=it)) }
-            Text("시간과 아이콘 색상",fontWeight=FontWeight.SemiBold)
-            Choices(listOf("시스템 테마","흰색","검정"),o.ink.ordinal) {
-                controller.options(o.copy(ink=StatusInk.entries[it]))
+            if (o.nativeIconsHidden || o.hideNowBar) {
+                Text("화면 위 시간과 아이콘 색상",fontWeight=FontWeight.SemiBold)
+                Choices(listOf("시스템 테마","흰색","검정"),o.ink.ordinal) {
+                    controller.options(o.copy(ink=StatusInk.entries[it]))
+                }
             }
         }
-        Detail("QuickStar에서 삼성 기본 시계·아이콘을 숨기면 겹치지 않아요. 배경색으로 가리지 않아요.")
-        Action("삼성 기본 아이콘 숨기기 · QuickStar") {
+        if (o.nativeIconsHidden) Action("QuickStar 열기") {
             context.openFirst(
                 context.packageManager.getLaunchIntentForPackage("com.samsung.android.qstuner"),
                 context.packageManager.getLaunchIntentForPackage("com.samsung.android.goodlock"),
                 Intent(Intent.ACTION_VIEW,"samsungapps://ProductDetail/com.samsung.android.goodlock".toUri()))
         }
-        Detail("왼쪽 시간 옆 Now Bar·실시간 알림 표시는 One UI 설정에서 끌 수 있어요.")
-        Action("왼쪽 시계 옆 Now Bar 끄기 · One UI") {
+        Action("삼성 Now Bar 설정 열기") {
             context.openFirst(
                 Intent("com.samsung.settings.NOW_BAR").setPackage("com.android.settings"),
                 Intent("com.samsung.settings.LOCKSCREEN_AND_AOD_SETTINGS").setPackage("com.android.settings"),
@@ -145,7 +155,7 @@ private fun StatusOptions(o: Options, controller: IslandController, tile: ()->Un
     }
     Sheet {
         Title("빠른 설정")
-        Action("빠른 설정에 샘손 추가",onClick=tile)
+        Action("빠른 설정에 샘손 아일랜드 추가",onClick=tile)
     }
 }
 

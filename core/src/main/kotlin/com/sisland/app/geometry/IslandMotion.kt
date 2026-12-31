@@ -4,12 +4,26 @@ package com.sisland.app.geometry
 enum class IslandMotion(val damping: Float, val stiffness: Float) {
     OPEN(.80f, 440f),
     CLOSE(.90f, 535f),
-    COMPACT(.84f, 510f);
+    COMPACT(.84f, 510f),
+    RETRACT(1f, 375f);
 
     companion object {
         private fun smooth(t: Float) = t.coerceIn(0f,1f).let { it*it*(3f-2f*it) }
         fun exitAlpha(progress: Float) = 1f-smooth(progress/.67f)
         fun enterAlpha(progress: Float) = smooth((progress-.20f)/.67f)
+
+        // Pull the wings in first; the height then settles into the camera. For
+        // cards grow sideways before revealing the transport controls underneath.
+        fun vertical(progress: Float, toLens: Boolean, fromLens: Boolean, opening: Boolean): Float {
+            val t=progress.coerceIn(0f,1f)
+            val lead=when {
+                toLens -> -.52f
+                fromLens -> .46f
+                opening -> -.35f
+                else -> .26f
+            }
+            return progress + lead*t*(1f-t)
+        }
 
         // In a split the main pill narrows first, then the circle peels away.
         fun detach(progress: Float): Float {

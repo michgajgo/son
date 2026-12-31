@@ -65,11 +65,29 @@ class ReferenceMotionTest {
         }
     }
 
+    @Test fun cameraEmergesRoundAndClosesWithoutFlashingSquareCorners() {
+        assertEquals(Box(690,48,750,108),CutoutGeometry.camera(Box(690,0,750,108)))
+        val active=shape(1)
+        val idle=active.lensOnly()
+        for (closing in listOf(false,true)) {
+            val from=if (closing) active else idle
+            val to=if (closing) idle else active
+            for (step in 0..100) {
+                val f=step/100f
+                val v=IslandMotion.vertical(f,closing,!closing,false)
+                val pill=to.at(from.target,f,v).main
+                assertEquals(pill.box,pill.box.union(m.hole!!))
+                assertTrue("$closing step $step $pill",pill.radius >= minOf(pill.box.width,pill.box.height)*.5f - 4f)
+            }
+        }
+    }
+
     @Test fun capsuleUsesDensityAndWingsReserveRoomForTheLens() {
         assertEquals(378,base.box.width)
-        assertEquals(111,base.box.height)
-        assertEquals(55.5f,base.radius,.001f)
+        assertEquals(108,base.box.height)
+        assertEquals(54f,base.radius,.001f)
         val single = shape(1).layout
+        assertEquals(108,single.target.box.height)
         assertEquals(528,single.target.box.width)
         assertEquals(162,single.gapStart-single.target.box.left)
         assertEquals(162,single.target.box.right-single.gapEnd)
@@ -77,7 +95,7 @@ class ReferenceMotionTest {
             val other = m.copy(screen=s.copy(density=dpi))
             val capsule = PillBoundsCalculator.calculate(other,Calibration())!!
             assertEquals(other.screen.px(126), capsule.box.width)
-            assertEquals(other.screen.px(37), capsule.box.height)
+            assertEquals(other.screen.px(36), capsule.box.height)
             assertEquals(capsule.box.height/2f, capsule.radius, 0f)
         }
     }
@@ -100,8 +118,8 @@ class ReferenceMotionTest {
         assertNotNull(triple.opposite)
         assertTrue(triple.bounds.left >= s.points(58f))
         assertTrue(triple.bounds.right <= s.points(317f))
-        assertEquals(111,triple.bubble!!.width)
-        assertEquals(111,triple.opposite!!.height)
+        assertEquals(108,triple.bubble!!.width)
+        assertEquals(108,triple.opposite!!.height)
         assertTrue(m.statusHeight >= base.box.bottom)
     }
 

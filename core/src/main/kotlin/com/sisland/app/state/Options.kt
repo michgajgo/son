@@ -21,8 +21,10 @@ data class Options(val preset: Preset = Preset.NORMAL, val side: Side = Side.RIG
     val noticeMs: Int = 4500, val eventMs: Int = 3000, val clock24: Boolean = false,
     val carrier: Boolean = false, val networkLabel: Boolean = true, val ink: StatusInk = StatusInk.AUTO,
     val torchShortcut: Boolean = false, val referenceEvents: Boolean = true,
-    val dockTransparency: Int = DEFAULT_DOCK_TRANSPARENCY) {
+    val dockTransparency: Int = DEFAULT_DOCK_TRANSPARENCY,
+    val hideNowBar: Boolean = false, val nativeIconsHidden: Boolean = false) {
     fun useStatusStrip(locked: Boolean) = if (locked) showLocked && cleanLockStatus else cleanStatus
+    fun maskNowBar(locked: Boolean) = hideNowBar && !locked
 
     fun visibility(foreground: String, game: Boolean, barsHidden: Boolean, keyboard: Boolean): Reason? = when {
         blocked(foreground) -> Reason.PROTECTED

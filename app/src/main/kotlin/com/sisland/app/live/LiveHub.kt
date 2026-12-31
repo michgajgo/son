@@ -3,6 +3,7 @@ package com.sisland.app.live
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.ComponentName
+import android.content.Context
 import android.os.SystemClock
 import android.os.Build
 import android.view.Choreographer
@@ -11,7 +12,9 @@ import android.view.ViewGroup
 import android.service.notification.StatusBarNotification
 import android.widget.Chronometer
 import android.widget.FrameLayout
+import android.widget.RemoteViews
 import android.widget.TextView
+import androidx.core.os.BundleCompat
 import com.sisland.app.activity.*
 import com.sisland.app.service.IslandNotificationListener
 import com.sisland.app.state.*
@@ -310,8 +313,11 @@ class LiveHub(
             commands.any { it == "다시 울림" || it == "snooze" })
         if (!(sbn.isOngoing || chrono || down || paused || ringing || commands.isNotEmpty())) return null
         val samsung = sbn.packageName in samsungClocks || sbn.packageName==ActivityPolicy.SYSTEM_UI &&
-            (sbn.opPkg in samsungClocks || n.contentIntent?.creatorPackage in samsungClocks)
-        val customView by lazy(LazyThreadSafetyMode.NONE) { if (samsung) samsungClockView(sbn,now) else null }
+            (sbn.opPkg in samsungClocks || n.contentIntent?.creatorPackage in samsungClocks || e.containsKey(ONE_UI_CHRONO))
+        val timer = down || "타이머" in hints || "timer" in hints || previous?.face == Face.TIMER
+        val customView by lazy(LazyThreadSafetyMode.NONE) {
+            if (samsung) samsungClockView(source,n,now,timer,samsungClocks) else null
+        }
         val face = when {
             "스톱워치" in hints || "stopwatch" in hints || n.category == "stopwatch" -> Face.STOPWATCH
             down || "타이머" in hints || "timer" in hints -> Face.TIMER
@@ -326,18 +332,21 @@ class LiveHub(
         val countdown = face == Face.TIMER
         val time = if (face == Face.ALARM) null else {
             val wall = System.currentTimeMillis()
-            val textFields = sequenceOf(text, field(Notification.EXTRA_BIG_TEXT)) +
+            val chip = if (samsung) sequenceOf("android.shortCriticalText", "chipExpandedText", "chipText",
+                "nowbarPrimaryInfo", "secondaryInfo").map { key ->
+                field(if (key.startsWith("android.")) key else ONE_UI + key)
+            } else emptySequence()
+            val textFields = chip + sequenceOf(text, field(Notification.EXTRA_BIG_TEXT)) +
                 e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES).orEmpty().asSequence()
                     .map { it.take(100).toString() } +
                 sequenceOf(title, field(Notification.EXTRA_SUB_TEXT), field(Notification.EXTRA_SUMMARY_TEXT))
-            val liveCustom = customView?.clock?.takeIf { !paused && it.countdown == countdown }
-            val seconds = if (liveCustom != null) null else textFields.firstNotNullOfOrNull(LiveClock::parseSeconds)
+            val liveCustom = customView?.clock?.takeIf { it.countdown == countdown }
+            val seconds = if (liveCustom != null && !paused) null else textFields.firstNotNullOfOrNull(LiveClock::parseSeconds)
             val explicit = chrono && (!countdown || down || n.`when` > sbn.postTime)
-            LiveClock.fromNotification(countdown,paused,wall,now,sbn.postTime,n.`when`,
+            liveCustom?.takeUnless { paused } ?: LiveClock.fromNotification(countdown,paused,wall,now,sbn.postTime,n.`when`,
                 explicit,seconds,prior?.clock) {
-                liveCustom ?: customView?.let { reading ->
-                    LiveClock.reading(countdown,paused,wall,now,null,reading.seconds,wall)
-                }
+                LiveClock.reading(countdown,paused,wall,now,null,customView?.seconds,sbn.postTime)
+                    ?: LiveClock.preserve(liveCustom,countdown,paused,now)
             }
         }
         val duration = if (face == Face.TIMER && time != null) {
@@ -346,44 +355,52 @@ class LiveHub(
         return LiveItem(id,Kind.TIMER,now,face = face,clock = time,durationSec = duration)
     }
 
-    /** Some Samsung Clock versions publish the time only through the notification's custom view. */
-    private data class ClockView(val clock: ClockReading?, val seconds: Int?)
+    internal data class ClockView(val clock: ClockReading?, val seconds: Int?)
 
-    @Suppress("DEPRECATION")
-    private fun samsungClockView(sbn: StatusBarNotification, now: Long): ClockView {
-        val n = sbn.notification
-        var textSeconds: Int? = null
-        var clock: ClockReading? = null
-        val sources = listOfNotNull(
-            n.contentView, n.bigContentView, n.headsUpContentView,
-            n.publicVersion?.contentView, n.publicVersion?.bigContentView
-        )
-        for (remote in sources) {
-            val remotePkg = remote.`package`
-            if (remotePkg !in samsungClocks && remotePkg != ActivityPolicy.SYSTEM_UI) continue
-            val view = runCatching { remote.apply(source, FrameLayout(source)) }.getOrNull() ?: continue
-            val children = ArrayDeque<View>().apply { add(view) }
-            for (index in 0 until 64) {
-                val child = children.removeFirstOrNull() ?: break
-                if (child.visibility != View.VISIBLE) continue
-                if (child is Chronometer && clock==null) {
-                    val base=child.base
-                    val countdown=child.isCountDown
-                    val valid = if (countdown) base-now in -3000L..604800000L else base-now in -604800000L..0L
-                    if (valid) clock=ClockReading(base,countdown)
-                }
-                if (textSeconds == null && child is TextView) {
-                    textSeconds = LiveClock.parseSeconds(child.text?.take(80)?.toString().orEmpty())
-                }
-                if (child is ViewGroup) {
-                    for (childIndex in 0 until child.childCount.coerceAtMost(64 - children.size)) {
-                        children.add(child.getChildAt(childIndex))
+    internal companion object {
+        private const val ONE_UI = "android.ongoingActivityNoti."
+        private const val ONE_UI_CHRONO = ONE_UI + "chronometerRemoteView"
+
+        /** Some Samsung Clock versions publish the time only through the Now Bar chip. */
+        @Suppress("DEPRECATION")
+        fun samsungClockView(source: Context, n: Notification, now: Long, timer: Boolean,
+                             samsungClocks: Set<String>): ClockView {
+            var textSeconds: Int? = null
+            var clock: ClockReading? = null
+            val wall = System.currentTimeMillis()
+            val sources = sequenceOf(n,n.publicVersion).filterNotNull().flatMap { notice ->
+                val extras = notice.extras
+                val chip = runCatching { BundleCompat.getParcelable(extras,ONE_UI_CHRONO,RemoteViews::class.java) }.getOrNull()
+                val nested = runCatching { extras.getBundle("android.ongoingActivityData")?.let {
+                    BundleCompat.getParcelable(it,ONE_UI_CHRONO,RemoteViews::class.java)
+                } }.getOrNull()
+                sequenceOf(chip,nested,notice.contentView,notice.bigContentView,notice.headsUpContentView).filterNotNull()
+            }.distinct()
+            for (remote in sources) {
+                val remotePkg = remote.`package`
+                if (remotePkg !in samsungClocks && remotePkg != ActivityPolicy.SYSTEM_UI && remotePkg != "android") continue
+                val view = runCatching { remote.apply(source, FrameLayout(source)) }.getOrNull() ?: continue
+                val children = ArrayDeque<View>().apply { add(view) }
+                for (index in 0 until 64) {
+                    val child = children.removeFirstOrNull() ?: break
+                    if (child is Chronometer) {
+                        val reading=LiveClock.fromView(child.base,now,wall,child.isCountDown,timer)
+                        if (reading!=null && (clock==null || reading.countdown==timer)) clock=reading
+                    } else if (textSeconds == null && child is TextView && child.visibility==View.VISIBLE) {
+                        textSeconds = LiveClock.parseSeconds(child.text?.take(80)?.toString().orEmpty())
+                    }
+                    if (textSeconds==null && child.visibility==View.VISIBLE)
+                        textSeconds=LiveClock.parseSeconds(child.contentDescription?.take(80)?.toString().orEmpty())
+                    if (child is ViewGroup) {
+                        for (childIndex in 0 until child.childCount.coerceAtMost(64 - children.size)) {
+                            children.add(child.getChildAt(childIndex))
+                        }
                     }
                 }
+                if (clock?.countdown==timer) break
             }
-            if (clock!=null && textSeconds!=null) break
+            return ClockView(clock,textSeconds)
         }
-        return ClockView(clock,textSeconds)
     }
 
     // API 30 cannot verify the pending intent type. Use the package launch route there.

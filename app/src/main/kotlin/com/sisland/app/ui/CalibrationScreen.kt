@@ -149,10 +149,10 @@ internal fun CalibrationScreen(s: IslandState, controller: IslandController, ret
                         control("높이",c.cardHeight,120..280,"dp") { c.copy(cardHeight=it) }
                     } else if (active) {
                         control("너비",c.activeWidth,40..260,"%") { c.copy(activeWidth=it) }
-                        control("높이",c.activeHeight,40..260,"%") { c.copy(activeHeight=it) }
+                        control("높이 · 기본 36dp",c.activeHeight,40..260,"%") { c.copy(activeHeight=it) }
                     } else {
                         control("너비",c.width,40..260,"%") { c.copy(width=it) }
-                        control("높이",c.height,40..260,"%") { c.copy(height=it) }
+                        control("높이 · 기본 36dp",c.height,40..260,"%") { c.copy(height=it) }
                     }
                     control("가로 위치 X",c.x,-80..80,"px") { c.copy(x=it) }
                     if (bottom>0) control("세로 위치 Y",y,if (fullRange) 0..bottom else fine,"px",::moving)

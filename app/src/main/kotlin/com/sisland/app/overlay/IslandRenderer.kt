@@ -53,14 +53,20 @@ internal fun buildScene(base: Pill, measurement: Measurement, state: IslandState
     val passive = state.keyguard || state.preview != null
     val pulse = state.pulse?.takeIf { state.preview == null && expanded == null && (!state.keyguard || it.type.lockSafe) }
     val items = if (pulse == null) queue.presented(state.keyguard,inApp) else emptyList()
-    val strip = Build.VERSION.SDK_INT >= 33 && state.userEnabled && state.options.useStatusStrip(state.keyguard)
+    val enabled=Build.VERSION.SDK_INT >= 33 && state.userEnabled
+    val strip = enabled && state.options.useStatusStrip(state.keyguard)
+    val mask = enabled && state.options.maskNowBar(state.keyguard)
+    val original = !strip || !state.options.nativeIconsHidden
     val noticeCard = pulse?.notice!=null && state.pulseExpanded
     val morph = Morph.make(base,measurement,items.size,expanded!=null || noticeCard,pulse!=null,
         state.options.copy(cleanStatus=strip),state.calibration,
         expanded?.cardStyle() ?: CardStyle.FULL,pulse?.type,torchOnly=items.singleOrNull()?.face==Face.TORCH).let {
-        if (state.preview==null && state.options.transparent && items.isEmpty() && pulse==null) it.lensOnly() else it
+        val body=if (state.preview==null && state.options.transparent && items.isEmpty() && pulse==null) it.lensOnly() else it
+        if (original && (strip || mask) && state.preview==null) {
+            body.preservingStatus(measurement.statusInset.takeIf { px -> px>0 } ?: measurement.statusHeight)
+        } else body
     }
-    val bar = if (strip) maxOf(measurement.statusHeight,measurement.statusInset) else 0
+    val bar = if (mask || (strip && !original)) maxOf(measurement.statusHeight,measurement.statusInset) else 0
     return Scene(morph,items,expanded,pulse,state.options.sensitivity,state.options.secureCapture,
         passive || (pulse!=null && state.pulseClosing),state.options.spectrum && !passive,bar,measurement.statusInset,state.options,
         state.keyguard,state.preview!=null,noticeCard,pulse!=null && state.pulseClosing,
@@ -111,7 +117,9 @@ internal fun IslandRenderer(
     val fade = remember(identity,scene.locked,scene.previewing,scene.options.hideText,scene.options.secureCapture,reduced) {
         val previous = history.scene
         val oldFade = history.fade
-        if (oldFade==null || reduced || scene.locked || previous.locked || previous.previewing!=scene.previewing ||
+        if (oldFade==null && !reduced && !scene.locked && !scene.previewing && scene.showPill) {
+            SceneFade(null,0f)
+        } else if (oldFade==null || reduced || scene.locked || previous.locked || previous.previewing!=scene.previewing ||
             previous.options.hideText!=scene.options.hideText || previous.options.secureCapture!=scene.options.secureCapture) {
             SceneFade(null,1f)
         } else {
@@ -131,7 +139,8 @@ internal fun IslandRenderer(
     SideEffect { history.scene=scene; history.fade=fade }
     val motion = when {
         scene.card -> IslandMotion.OPEN
-        fade.leaving?.scene?.card == true || !scene.showPill -> IslandMotion.CLOSE
+        !scene.showPill -> IslandMotion.RETRACT
+        fade.leaving?.scene?.card == true -> IslandMotion.CLOSE
         else -> IslandMotion.COMPACT
     }
     LaunchedEffect(fade) {
@@ -142,7 +151,10 @@ internal fun IslandRenderer(
     }
     LaunchedEffect(morph,scene.locked,direct) {
         val from = drawn
+        val toLens = !scene.showPill && target.main.box == morph.layout.lens
+        val fromLens = from.main.box == morph.layout.lens
         val shapeMotion = when {
+            toLens -> IslandMotion.RETRACT
             scene.card -> IslandMotion.OPEN
             from.main.box.height > target.main.box.height ||
                 (from.main.box.width > target.main.box.width && target.bubble == null) -> IslandMotion.CLOSE
@@ -153,11 +165,10 @@ internal fun IslandRenderer(
             if (!direct && from != target) {
                 busyCallback(true)
                 frameCallback(from, false)
-                val closingToLens = !scene.showPill && target.main.box == morph.layout.lens
-                val curve = if (closingToLens) spring(.92f,340f,visibilityThreshold=.002f)
-                    else spring(shapeMotion.damping,shapeMotion.stiffness,visibilityThreshold=.003f)
+                val curve = spring(shapeMotion.damping,shapeMotion.stiffness,visibilityThreshold=.002f)
                 Animatable(0f).animateTo(1f,curve) {
-                    val frame = morph.at(from, value)
+                    val vertical=IslandMotion.vertical(value,toLens,fromLens,shapeMotion==IslandMotion.OPEN)
+                    val frame = morph.at(from, value,vertical)
                     if (frame != drawn) {
                         drawn = frame
                         frameCallback(frame, false)
