@@ -108,6 +108,7 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
     val origin by rememberUpdatedState(window)
     var pressed by remember { mutableStateOf<String?>(null) }
     var drag by remember { mutableFloatStateOf(0f) }
+    val lastIdleTap = remember { mutableLongStateOf(0L) }
     val pressingMain = pressed!=null && (scene.expanded!=null || scene.morph.target.bubble==null ||
         scene.items.firstOrNull()?.key==pressed)
     val pressScale by animateFloatAsState(if (pressingMain && !reduced) .97f else 1f,spring(.84f,575f),label="알약 압력")
@@ -157,7 +158,7 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                 val active = current
                 val index = frame().indexAt(origin.left+down.position.x,active.items.size)
                 val item = active.expanded ?: active.items.getOrNull(index)
-                if (item==null && pulse==null && !active.idleTorch) return@awaitEachGesture
+                if (item==null && pulse==null && !active.idleTorch && !active.idleFinder) return@awaitEachGesture
                 if (down.isConsumed || dismiss != null) return@awaitEachGesture
                 val id = item?.key ?: "pulse"
                 if (pulse!=null) latest.event(pulse,PulseAction.DOWN)
@@ -187,6 +188,17 @@ internal fun MorphContent(scene: Scene, window: Bounds, frame: () -> Frame, acti
                         while (!released && !crossed && !ignored) track(awaitPointerEvent())
                         true
                     } == null
+                    if (active.idleFinder) {
+                        if (!held && !crossed && !ignored) {
+                            val tapAt = down.uptimeMillis
+                            if (tapAt - lastIdleTap.longValue < 320L) {
+                                lastIdleTap.longValue = 0L
+                                latest.finder()
+                            } else lastIdleTap.longValue = tapAt
+                            return@awaitEachGesture
+                        }
+                        if (!active.idleTorch) return@awaitEachGesture
+                    }
                     fun expandItem() {
                         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                         when {

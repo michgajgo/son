@@ -33,7 +33,8 @@ private class WindowOwner : LifecycleOwner, SavedStateRegistryOwner {
 
 enum class PulseAction { DOWN, UP, OPEN, EXPAND, DISMISS }
 class Interactions(val perform: (String,Control,Long) -> Boolean, val expand: (String?) -> Unit,
-                   val hide: (String) -> Unit, val event: (Pulse,PulseAction) -> Unit = { _,_ -> })
+                   val hide: (String) -> Unit, val event: (Pulse,PulseAction) -> Unit = { _,_ -> },
+                   val finder: () -> Unit = {})
 
 class OverlayHost(private val service: IslandAccessibilityService) {
     private val manager by lazy { requireNotNull(service.getSystemService(WindowManager::class.java)) }

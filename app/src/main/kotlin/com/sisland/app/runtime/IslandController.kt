@@ -1,5 +1,6 @@
 package com.sisland.app.runtime
 
+import android.app.ActivityOptions
 import android.app.Application
 import android.app.Notification
 import android.app.PendingIntent
@@ -9,6 +10,7 @@ import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.sisland.app.DeviceGate
+import com.sisland.app.R
 import com.sisland.app.activity.Control
 import com.sisland.app.activity.OpenFromIsland
 import com.sisland.app.activity.TorchState
@@ -31,6 +33,8 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+private const val FINDER_PACKAGE = "com.sec.android.app.launcher"
+private const val FINDER_ACTIVITY = "com.sec.android.app.launcher.search.SearchActivity"
 private val serviceIssues = setOf(Reason.DISCONNECTED, Reason.TIMEOUT, Reason.POSITION, Reason.WINDOW, Reason.PERMISSION)
 
 /** All entry points (UI, service callbacks, observers) and state writes run on main. */
@@ -59,7 +63,7 @@ class IslandController(private val app: Application) {
     private var backoff = 1000L
     private val interactions = Interactions(::perform,::expand,{ key ->
         if (current.visible && tracker?.locked() == false) hub?.hide(key)
-    },::pulseAction)
+    },::pulseAction,::openFinder)
     private val flow = MutableStateFlow(IslandState(userEnabled = preferences.userEnabled, phase = if (DeviceGate.supported()) Phase.OFF else Phase.UNSUPPORTED))
     val state = flow.asStateFlow()
     private val noticeSources = MutableStateFlow<List<NoticeSource>>(emptyList())
@@ -517,6 +521,19 @@ class IslandController(private val app: Application) {
                 tap.retryIfWaiting(g.foreground,g.revision) { if (!launchPackage()) failedOpen() }
             }
         }
+    }
+
+    /** Idle pill double tap: Samsung Finder slides up from the bottom. Unsupported devices show a notice. */
+    private fun openFinder() {
+        val source = service.get() ?: return
+        if (!current.visible || current.preview != null || tracker?.locked() != false) return
+        val opened = runCatching {
+            val intent = Intent().setClassName(FINDER_PACKAGE,FINDER_ACTIVITY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val motion = ActivityOptions.makeCustomAnimation(source,R.anim.finder_enter,0)
+            source.startActivity(intent,motion.toBundle())
+            true
+        }.getOrDefault(false)
+        if (!opened) android.widget.Toast.makeText(app,"Finder를 열지 못했어요. 이 기기에서 Finder가 꺼져 있을 수 있어요.",android.widget.Toast.LENGTH_SHORT).show()
     }
 
     fun refreshTorchAccess() {

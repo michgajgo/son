@@ -32,7 +32,8 @@ internal data class Scene(
     val torch: TorchState, val pages: List<String>, val noticeApps: List<String>, val shortcutEnabled: Boolean
 ) {
     val idleTorch = shortcutEnabled && items.isEmpty() && pulse==null && !options.transparent && !passive
-    val touch = acceptsTouch(passive,items.isNotEmpty(),pulse) || idleTorch
+    val idleFinder = items.isEmpty() && pulse==null && !options.transparent && !passive
+    val touch = acceptsTouch(passive,items.isNotEmpty(),pulse) || idleTorch || idleFinder
     val card = expanded != null || pulseExpanded
     val torchBanner = pulse?.type == Mini.TORCH_ON || pulse?.type == Mini.TORCH_OFF
     val torchCompact = !card && items.singleOrNull()?.face==Face.TORCH
