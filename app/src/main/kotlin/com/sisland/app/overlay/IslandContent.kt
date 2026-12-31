@@ -28,7 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.*
 
-internal val LocalIslandRadius = compositionLocalOf { 18.5.dp }
+internal val LocalIslandRadius = compositionLocalOf { 18.dp }
 internal val secondaryInk = Color.White.copy(alpha = .62f)
 
 @Composable

@@ -12,11 +12,11 @@ class GalaxyMotionTest {
         val idle=PillBoundsCalculator.calculate(m,Calibration())!!
         val notice=Morph.make(idle,m,0,false,true,Options(),event=Mini.NOTICE)
         val active=LiveLayout.make(idle,m,1,true)
-        assertEquals(Box(307,24,638,121),idle.box)
-        assertEquals(Box(265,24,679,121),notice.target.main.box)
-        assertEquals(48.5f,notice.target.main.radius,.001f)
+        assertEquals(Box(307,24,638,119),idle.box)
+        assertEquals(Box(265,24,679,119),notice.target.main.box)
+        assertEquals(47.5f,notice.target.main.radius,.001f)
         assertEquals(24,active.target.box.top)
-        assertEquals(121,active.target.box.bottom)
+        assertEquals(119,active.target.box.bottom)
         assertEquals(344.5f,(notice.layout.gapStart+notice.target.main.box.left)/2f,1f)
     }
 

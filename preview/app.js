@@ -122,6 +122,7 @@ function render(){
   bubble.hidden=!pair;
   bubble.setAttribute('aria-expanded',String(pair && expanded==='timer'));
   const opening=opened && card.hidden;
+  $('#now-chip').hidden=enabled && $('#mask-pref').checked;
   card.hidden=!opened;
   $('#timer-controls').hidden=expanded!=='timer';
   $('#torch-controls').hidden=expanded!=='torch';
@@ -131,8 +132,9 @@ function render(){
   wave.textContent=content ? (sample==='call'?'01:24':sample==='torch'?'켬':'▂▅▇▃') : '';
   if (opening && !reducedMotion.matches) {
     card.getAnimations().forEach(animation=>animation.cancel());
-    card.animate([{opacity:.45,transform:'translateY(-5px) scale(.98)'},{opacity:1,transform:'none'}],
-      {duration:180,easing:'cubic-bezier(.16,.8,.3,1)'});
+    card.animate([{opacity:.25,transform:'translateY(-9px) scale(.48,.38)'},
+      {opacity:1,transform:'translateY(0) scale(1.015,1)',offset:.8},{opacity:1,transform:'none'}],
+      {duration:265,easing:'cubic-bezier(.16,.8,.3,1)'});
   }
   $('#tag').textContent=!enabled?'꺼짐':content?'활동 표시':live?'빈 알약':'펀치홀 대기';
   $('#state-title').textContent=!enabled?'꺼져 있어요':content?'활동 중이에요':'대기 중이에요';
@@ -178,10 +180,11 @@ glassLevel.addEventListener('input',()=>{
 });
 renderGlass();
 $('#idle-pref').addEventListener('change',render);
+$('#mask-pref').addEventListener('change',render);
 let screen='normal';
 function renderScreen(){
   const hidden=screen==='protected'||(screen==='fullscreen'&&$('#fullscreen-pref').checked)||(screen==='feed'&&$('#insta-pref').checked);
-  $('#screen-note').textContent=screen==='brief'?'Now Brief는 샘손 활동에 추가하지 않아요. 음악과 타이머는 그대로예요.':
+  $('#screen-note').textContent=screen==='brief'?'Now Brief는 샘손 아일랜드의 활동에 추가하지 않아요. 음악과 타이머는 그대로예요.':
     hidden?'이 화면에서는 알약만 숨기고 활동 연결은 유지해요.':'이 화면에서는 활동 중인 알약을 표시해요.';
   all('[data-screen]').forEach(b=>b.setAttribute('aria-pressed',String(screen===b.dataset.screen)));
 }
@@ -194,7 +197,7 @@ toggle.addEventListener('pointermove',e=>{if(e.pointerId!==swipe?.id)return;cons
 function endSwipe(e,cancel){if(e.pointerId!==swipe?.id)return;const dx=e.clientX-swipe.x;swipe=null;skipClick=cancel||Math.abs(dx)>9;if(!cancel&&Math.abs(dx)>9)enabled=dx>0;toggle.classList.remove('moving');toggle.style.removeProperty('--slide');toggle.style.removeProperty('--stretch');render()}
 toggle.addEventListener('pointerup',e=>endSwipe(e,false));toggle.addEventListener('pointercancel',e=>endSwipe(e,true));
 const theme=$('#theme'), dark=matchMedia('(prefers-color-scheme:dark)');
-function setDark(on){root.toggleAttribute('data-dark',on);theme.setAttribute('aria-pressed',String(on));theme.textContent=on?'밝은 화면':'어두운 화면';$('meta[name="theme-color"]').content=on?'#121b29':'#f1f4f8'}
+function setDark(on){root.toggleAttribute('data-dark',on);theme.setAttribute('aria-pressed',String(on));theme.textContent=on?'밝은 화면':'어두운 화면';$('meta[name="theme-color"]').content=on?'#0c0c0e':'#f3f3f5'}
 setDark(dark.matches);theme.addEventListener('click',()=>setDark(!root.hasAttribute('data-dark')));
 const x=$('#x'),y=$('#y'),grid=$('.grid');
 function position(){grid.style.setProperty('--x',`${clamp(Number(x.value)||0,-80,80)}px`);grid.style.setProperty('--y',`${clamp(Number(y.value)||0,0,120)*.84}px`)}

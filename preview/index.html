@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="갤럭시 샘손의 유리 독과 펀치홀 활동을 체험하는 미리보기">
-<meta property="og:title" content="샘손 · 조작 미리보기">
-<meta property="og:description" content="갤럭시 샘손의 유리 독과 펀치홀 활동을 체험하는 미리보기">
-<meta name="theme-color" content="#f1f4f8">
-<title>샘손 · 조작 미리보기</title>
+<meta name="description" content="갤럭시용 샘손 아일랜드의 타이머와 펀치홀 전환을 체험하는 미리보기">
+<meta property="og:title" content="샘손 아일랜드 · 조작 미리보기">
+<meta property="og:description" content="갤럭시용 샘손 아일랜드의 타이머와 펀치홀 전환을 체험하는 미리보기">
+<meta name="theme-color" content="#f3f3f5">
+<title>샘손 아일랜드 · 조작 미리보기</title>
 <link rel="icon" href="samson-cat.webp" type="image/webp">
 <link rel="stylesheet" href="style.css">
 <script defer src="app.js"></script>
@@ -29,16 +29,16 @@
 <a class="skip" href="#page">본문으로 이동</a>
 <div class="layout">
   <aside class="intro">
-    <div class="brand" translate="no"><img src="samson-cat.webp" width="32" height="32" alt="" fetchpriority="high">샘손</div>
+    <div class="brand" translate="no"><img src="samson-cat.webp" width="32" height="32" alt="" fetchpriority="high">샘손 아일랜드</div>
     <div><h1>평소엔 펀치홀.<br>필요할 때만 아일랜드.</h1><p>갤럭시 화면을 지나치게 꾸미지 않고,<br>지금 필요한 활동만 카메라 곁에 보여줘요.</p></div>
     <ol class="tips"><li><b>01</b><span>타이머를 시작해 보세요.<br><small>알약을 펼치면 시간과 일시정지가 보여요.</small></span></li><li><b>02</b><span>하단 독을 꾹 누르고 밀어 보세요.<br><small>유리 방울이 손끝을 따라가요.</small></span></li></ol>
     <div class="preview-note">브라우저 미리보기 · 실제 기기에는 영향을 주지 않아요.</div>
   </aside>
   <section class="device" aria-label="갤럭시 앱 미리보기">
-    <div class="device-tools"><span class="small-brand"><span translate="no">샘손</span> <small>미리보기</small></span><button id="theme" type="button" aria-pressed="false">어두운 화면</button></div>
+    <div class="device-tools"><span class="small-brand"><span translate="no">샘손 아일랜드</span> <small>미리보기</small></span><button id="theme" type="button" aria-pressed="false">어두운 화면</button></div>
     <main id="page" tabindex="-1">
       <section id="panel-home" class="page" aria-labelledby="tab-home">
-        <header class="page-title"><h2 translate="no">샘손</h2><span class="live-tag" id="tag">펀치홀 대기</span></header>
+        <header class="page-title"><h2 translate="no">샘손 아일랜드</h2><span class="live-tag" id="tag">펀치홀 대기</span></header>
         <article class="stage sheet" aria-label="아일랜드 동작 예시">
           <div class="stage-top"><span>9:08</span><button id="island" class="island" type="button" aria-label="활동 카드 열기" aria-expanded="false" aria-controls="expanded" disabled><span id="glyph" aria-hidden="true"></span><span class="hole" aria-hidden="true"></span><span id="wave" aria-hidden="true"></span></button><button id="timer-bubble" type="button" aria-expanded="false" aria-controls="expanded" hidden><span aria-hidden="true">◷</span><span id="bubble-time"></span></button><span>5G <i class="battery" aria-hidden="true"></i></span></div>
           <div id="expanded" class="expanded" hidden>
@@ -52,7 +52,7 @@
           <div class="samples" aria-label="활동 예시 선택"><button type="button" data-sample="idle" aria-pressed="true">기본</button><button type="button" data-sample="music" aria-pressed="false">음악</button><button type="button" data-sample="timer" aria-pressed="false">타이머</button><button type="button" data-sample="pair" aria-pressed="false">동시 활동</button><button type="button" data-sample="call" aria-pressed="false">통화</button><button type="button" data-sample="torch" aria-pressed="false">손전등</button><button type="button" data-sample="card" aria-pressed="false">확장</button></div>
           <p id="sample-note">활동이 없으면 순정 펀치홀만 남아요.</p>
         </article>
-        <article class="sheet state"><div><h3 id="state-title">대기 중이에요</h3><p id="state-note">활동이 시작되면 알약이 나타나요.</p></div><button id="switch" class="switch" role="switch" type="button" aria-label="샘손 사용" aria-checked="true"><span></span></button></article>
+        <article class="sheet state"><div><h3 id="state-title">대기 중이에요</h3><p id="state-note">활동이 시작되면 알약이 나타나요.</p></div><button id="switch" class="switch" role="switch" type="button" aria-label="샘손 아일랜드 사용" aria-checked="true"><span></span></button></article>
         <article class="sheet tiles"><button data-go="size"><b>크기와 위치</b><span>화면에 맞춰 1px씩 조절</span></button><button data-go="display"><b>표시 설정</b><span>대기와 보호 화면 설정</span></button></article>
         <article class="sheet detail-row"><h3>활동을 선택해 보세요</h3><p>활동이 끝나면 펀치홀만 남아요. 알약과 독의 조작은 서로 달라요.</p></article>
       </section>
@@ -61,13 +61,18 @@
         <article class="sheet detail-row glass-setting"><label for="glass-level"><b>하단 독 투명도</b><output id="glass-value" for="glass-level">55%</output></label><input id="glass-level" name="glass-level" type="range" min="0" max="100" value="55" autocomplete="off"><p>0%는 불투명해요. 이 예시는 브라우저에만 저장돼요.</p></article>
         <article class="sheet detail-row accent"><h3>필요할 때만</h3><p>알약이 보이는 상황을 선택하세요.</p></article>
         <article class="sheet settings"><label><span><b>활동이 없을 때 알약 숨기기</b><small>대기 중에는 순정 펀치홀만 보여요.</small></span><input id="idle-pref" type="checkbox" checked></label><label><span><b>전체 화면·게임에서 숨기기</b><small>전체 화면을 가리지 않아요.</small></span><input type="checkbox" id="fullscreen-pref" checked></label><label><span><b>인스타그램에서 숨기기</b><small>앱별 숨김 설정의 예시예요.</small></span><input type="checkbox" id="insta-pref"></label></article>
+        <article class="sheet detail-row now-demo" aria-labelledby="now-title">
+          <h3 id="now-title" translate="no">Now Bar 가리기</h3><p>아일랜드가 켜져 있을 때 왼쪽 위의 표시를 가려요. 삼성 배터리는 그대로 남아요.</p>
+          <div class="now-row" aria-label="상단 표시 예시"><span>9:08 <span id="now-chip" translate="no">Now Brief</span></span><i class="hole" aria-hidden="true"></i><span>5G <i class="battery" aria-hidden="true"></i></span></div>
+          <label class="mask-toggle"><span>이 예시에서 가리기</span><input id="mask-pref" name="mask_pref" type="checkbox" autocomplete="off"></label>
+        </article>
         <article class="sheet detail-row"><h3>활동 중 표시 확인</h3><p>상황을 바꾸면 음악이 재생 중일 때 알약을 표시할지 보여줘요.</p><div class="scenarios" aria-label="표시 상황 예시"><button type="button" data-screen="normal" aria-pressed="true">일반 화면</button><button type="button" data-screen="feed" aria-pressed="false">인스타그램 피드</button><button type="button" data-screen="fullscreen" aria-pressed="false">전체 화면</button><button type="button" data-screen="protected" aria-pressed="false">보호 앱</button><button type="button" data-screen="brief" translate="no" aria-pressed="false">Now Brief</button></div><p id="screen-note" role="status"></p></article>
       </section>
       <section id="panel-size" class="page" aria-labelledby="tab-size" hidden>
         <header class="page-title"><h2>크기와 위치</h2></header>
         <article class="sheet nudge-stage"><div class="grid" aria-hidden="true"><i></i></div><p>방향키나 숫자로 움직여 보세요.</p></article>
         <article class="sheet position"><div class="dpad" aria-label="위치 방향키"><button data-step="0,-1" aria-label="위로 1px">↑</button><button data-step="-1,0" aria-label="왼쪽으로 1px">←</button><span aria-hidden="true"></span><button data-step="1,0" aria-label="오른쪽으로 1px">→</button><button data-step="0,1" aria-label="아래로 1px">↓</button></div><div class="axes"><label>X <input id="x" name="x" type="number" min="-80" max="80" value="0"></label><label>Y <input id="y" name="y" type="number" min="0" max="120" value="28"></label><button id="reset" type="button">정렬 복원</button></div></article>
-        <article class="sheet detail-row"><h3>섬세하게 조절하기</h3><p>실제 앱에서는 기본·활동·확장 위치를 따로 저장해요.</p></article>
+        <article class="sheet detail-row"><h3>기본 높이 36dp</h3><p>실제 앱에서는 기본·활동·확장 위치를 따로 저장해요.</p></article>
       </section>
       <section id="panel-access" class="page" aria-labelledby="tab-access" hidden>
         <header class="page-title"><h2>권한</h2></header>

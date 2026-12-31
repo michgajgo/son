@@ -21,8 +21,8 @@ main:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .stage-top{min-height:65px}
 .island,.island.live{background:transparent;box-shadow:none;width:clamp(100px,45%,170px);height:44px;padding:0 10px;justify-content:space-between;top:46%;transition:none;isolation:isolate}
 .island,#timer-bubble{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.island::before{content:"";position:absolute;z-index:-1;inset:4px 0;border-radius:32px;background:#000;opacity:0;transform:scale(.13,.52);transition:transform 245ms cubic-bezier(.18,.77,.28,1.03),opacity 110ms ease-out}
-.island.live::before{opacity:1;transform:none}
+.island::before{content:"";position:absolute;z-index:-1;inset:4px 0;border-radius:32px;background:#000;opacity:0;transform:scale(.105,.46);transition:transform 350ms cubic-bezier(.22,.74,.32,1),opacity 110ms linear 250ms}
+.island.live::before{opacity:1;transform:none;transition:transform 270ms cubic-bezier(.19,.73,.26,1.05),opacity 35ms linear}
 .island.paired{width:clamp(82px,34%,130px);padding:0 8px}
 .island.paired #wave{font-size:7px;letter-spacing:0}
 .island.timed #glyph,.island.timed #wave,#timer-bubble,.expanded #expanded-time{color:#ffb243}
@@ -56,3 +56,8 @@ main:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 @supports not (backdrop-filter:blur(1px)){.glass{background:var(--dock)}}
 @media(prefers-contrast:more),(forced-colors:active){.glass,.dock[data-opaque] .glass{background:var(--paper);backdrop-filter:none}.glass,.drop{border:1px solid currentColor;box-shadow:none}}
 @media(max-width:365px){.stage-top>span{font-size:11px;gap:3px}.stage-top>span:last-child .battery{width:12px}.stage-top:has(.paired)>span:last-child .battery{display:none}}
+.page-title h2{text-wrap:balance}.live-tag{flex-shrink:0}
+.now-row{position:relative;display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:52px;margin-top:12px;padding:8px 11px;border:1px solid var(--line);border-radius:14px;background:var(--base);font-size:13px;font-weight:750;font-variant-numeric:tabular-nums}
+.now-row>span{display:flex;align-items:center;gap:5px;min-width:0}.now-row>span:last-child{flex-shrink:0}
+#now-chip{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:20px;background:#493b55;color:#fff;padding:2px 6px;font-size:11px}
+.mask-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;margin-top:6px;font-size:14px;font-weight:700;cursor:pointer}.mask-toggle input{width:21px;height:21px;accent-color:var(--blue)}.mask-toggle:hover{color:var(--blue)}

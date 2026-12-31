@@ -44,7 +44,7 @@ class DisplayMeasurement(context: Context) {
                 Box(r.left,r.top,r.right,r.bottom).takeIf { it.inside(screen) && it.union(reported)==reported }
             }
         } else null
-        return Measurement(screen, lens ?: reported?.let(CutoutGeometry::camera),
+        return Measurement(screen, (lens ?: reported)?.let(CutoutGeometry::camera),
             full.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top)
     }
 }
