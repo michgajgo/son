@@ -106,9 +106,29 @@ class IslandInteractionTest {
         assertFalse(tap.stillWaiting("player",36L))
         assertFalse(tap.stillWaiting("home",37L))
         assertFalse(tap.stillWaiting("messages",35L))
+        var retries=0
+        repeat(2) { tap.retryIfWaiting("home",35L) { retries++ } }
+        assertEquals(1,retries)
         val same=OpenFromIsland("player","player",36L)
         assertTrue(same.dispatch({ true },{ error("duplicate") }) { error("already active") })
         assertFalse(same.stillWaiting("player",36L))
+    }
+
+    @Test fun focusOnlyReturnToHomeRestoresTheSourceOutsideAndInvalidatesPendingLaunch() {
+        val windows=ForegroundWindows()
+        windows.record(7,"home")
+        windows.select(7,"home")
+        val tap=OpenFromIsland("player",windows.foreground,windows.revision)
+        tap.dispatch({ true },{ error("duplicate") }) { }
+        windows.sync(null)
+        windows.select(7,"home")
+        assertTrue(tap.stillWaiting(windows.foreground,windows.revision))
+        windows.record(11,"player")
+        windows.sync(11)
+        assertEquals("player",windows.foreground)
+        windows.sync(7)
+        assertEquals("home",windows.foreground)
+        tap.retryIfWaiting(windows.foreground,windows.revision) { error("late launch") }
     }
 
     @Test fun cancelledOrMissingNotificationActionUsesTheLauncherOnce() {
@@ -142,14 +162,17 @@ class IslandInteractionTest {
         assertFalse(state.copy(options=state.options.copy(cleanStatus=false)).visible)
     }
 
-    @Test fun nowBarMaskIsOnlyPresentWhileEnabledAndUnlocked() {
-        val active=IslandState(phase=Phase.RUNNING,measurement=m,userEnabled=true,options=Options(hideNowBar=true))
-        assertTrue(active.visible)
-        assertFalse(active.copy(userEnabled=false).visible)
-        assertFalse(active.copy(keyguard=true).visible)
-        assertFalse(active.copy(reason=Reason.PROTECTED).visible)
-        assertFalse(active.copy(authenticating=true).visible)
-        assertFalse(active.copy(phase=Phase.OFF).visible)
+    @Test fun countdownStaysPresentInClockAppAndOnlyLeavesWhenTimerEndsOrIsRemoved() {
+        val timer=LiveItem("time",Kind.TIMER,1,face=Face.TIMER,clock=ClockReading(61000L,true))
+        val active=ActivityQueue().put(timer)
+        val ownApp=setOf(timer.key)
+        assertEquals(timer,active.presented(false,ownApp).single())
+        assertEquals(60L,active.presented(false,ownApp).single().clock!!.seconds(1000L))
+        assertEquals(14L,active.presented(false,ownApp).single().clock!!.seconds(47000L))
+        val paused=timer.copy(clock=ClockReading(14000L,true,true))
+        assertEquals(14L,active.put(paused).presented(false,ownApp).single().clock!!.seconds(99000L))
+        assertEquals(timer,active.presented(false).single())
+        assertTrue(active.remove(timer.key).presented(false,ownApp).isEmpty())
     }
 
     @Test fun nativeClockAndBatteryHaveClearanceThroughoutExpansionAndReversal() {

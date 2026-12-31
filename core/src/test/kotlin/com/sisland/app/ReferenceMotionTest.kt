@@ -82,6 +82,29 @@ class ReferenceMotionTest {
         }
     }
 
+    @Test fun s26SizedDisplayContractsToTheMeasuredOpeningEvenWithSquareManualCalibration() {
+        val screen=Screen(1080,2340,480,0,0)
+        val safe=Box(510,0,570,101)
+        val measured=Box(510,38,570,98) // Reference-sized fixture; the app reads the device at runtime.
+        assertEquals(measured,CutoutGeometry.camera(safe,measured))
+        assertEquals(Box(510,41,570,101),CutoutGeometry.camera(safe,safe))
+        val measurement=Measurement(screen,measured,105)
+        val manual=Calibration(x=53,activeTopPx=140,round=0)
+        val base=PillBoundsCalculator.calculate(measurement,manual)!!
+        val active=Morph.make(base,measurement,2,false,false,Options(),manual)
+        val close=active.lensOnly()
+        var width=active.target.main.box.width
+        for (index in 0..100) {
+            val f=index/100f
+            val frame=close.at(active.target,f,IslandMotion.vertical(f,true,false,false))
+            assertTrue(frame.main.box.width<=width)
+            width=frame.main.box.width
+            if (f>=.72f) assertEquals(minOf(frame.main.box.width,frame.main.box.height)/2f,frame.main.radius,0f)
+            assertEquals(frame,active.at(frame,0f))
+        }
+        assertEquals(Frame(Pill(measured,30f)),close.at(active.target,1f))
+    }
+
     @Test fun capsuleUsesDensityAndWingsReserveRoomForTheLens() {
         assertEquals(378,base.box.width)
         assertEquals(108,base.box.height)

@@ -64,7 +64,7 @@ internal object OptionsJson {
         put("preset",o.preset.name); put("side",o.side.name); put("sense",o.sensitivity)
         put("hide",o.hideText); put("banners",o.banners); put("transparent",o.transparent)
         put("lensIdleV2",true)
-        put("hideNowBar",o.hideNowBar); put("nativeIconsHidden",o.nativeIconsHidden)
+        put("nativeIconsHidden",o.nativeIconsHidden)
         put("drift",o.drift); put("fullscreen",o.fullscreen)
         put("statusStrip",o.cleanStatus); put("lockStatusStrip",o.cleanLockStatus)
         put("noticeMs",o.noticeMs.bannerRange()); put("eventMs",o.eventMs.bannerRange())
@@ -99,6 +99,6 @@ internal object OptionsJson {
             referenceEvents=obj.optBoolean("referenceEvents",obj.optInt("eventMs",3000)==3000),
             ink=StatusInk.entries.firstOrNull { it.name==obj.optString("ink") } ?: StatusInk.AUTO,
             dockTransparency=obj.optInt("dockTransparency",DEFAULT_DOCK_TRANSPARENCY).dockTransparencyRange(),
-            hideNowBar=obj.optBoolean("hideNowBar",false),nativeIconsHidden=obj.optBoolean("nativeIconsHidden",false))
+            nativeIconsHidden=obj.optBoolean("nativeIconsHidden",false))
     }.getOrDefault(Options())
 }

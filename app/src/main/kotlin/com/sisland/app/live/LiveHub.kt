@@ -6,6 +6,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.SystemClock
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Choreographer
 import android.view.View
 import android.view.ViewGroup
@@ -45,6 +47,8 @@ class LiveHub(
     private var lastActionTime = 0L
     private var queue = ActivityQueue()
     private val frames = Choreographer.getInstance()
+    private val main = Handler(Looper.getMainLooper())
+    private val clockRemovals = mutableMapOf<String,Runnable>()
     private var scheduled = false
     private var pendingBanner: Pulse? = null
     private val flush = Choreographer.FrameCallback {
@@ -62,6 +66,8 @@ class LiveHub(
         life.onClose {
             frames.removeFrameCallback(flush)
             pendingBanner=null
+            clockRemovals.values.forEach { main.removeCallbacks(it) }
+            clockRemovals.clear()
             shelf.clear(); pending.clear(); packages.clear(); notificationKeys.clear(); queue = ActivityQueue()
         }
         try {
@@ -91,9 +97,21 @@ class LiveHub(
         if (life.closed) return
         if (pendingBanner?.notice?.key==key) pendingBanner=null
         if (shelf.remove(key)) schedule()
-        removeActivity(key)
+        val previous=queue.ordered.firstOrNull { it.key==notificationKeys[key] }
+        if (previous?.face!=Face.TIMER || previous.clock?.seconds(SystemClock.elapsedRealtime())==0L) {
+            removeActivity(key)
+            return
+        }
+        // One UI can withdraw a timer notice and immediately post its next version.
+        // Do not flash the camera in that gap; a real removal still settles promptly.
+        if (key !in clockRemovals) {
+            val remove=Runnable { if (!life.closed) removeActivity(key) }
+            clockRemovals[key]=remove
+            main.postDelayed(remove,450L)
+        }
     }
     private fun removeActivity(key: String) {
+        clockRemovals.remove(key)?.let { main.removeCallbacks(it) }
         val id = notificationKeys.remove(key) ?: return
         pending.remove(id)
         packages.remove(id)
@@ -101,23 +119,26 @@ class LiveHub(
     }
     fun posted(sbn: StatusBarNotification) {
         if (life.closed) return
+        clockRemovals.remove(sbn.key)?.let { main.removeCallbacks(it) }
         val n = sbn.notification
         val pkg = sbn.packageName
         val owner = n.contentIntent?.creatorPackage
         if (ActivityPolicy.excludesNotification(pkg,sbn.opPkg,n.channelId,owner) || preferences().blocked(pkg)) {
-            removed(sbn.key)
+            if (shelf.remove(sbn.key)) schedule()
+            if (pendingBanner?.notice?.key==sbn.key) pendingBanner=null
+            removeActivity(sbn.key)
             return
         }
         val system = pkg == ActivityPolicy.SYSTEM_UI
         val phone = n.category == Notification.CATEGORY_CALL || pkg in phones
-        val clock = pkg in clocks || (system && !phone && sbn.isOngoing && (
-            owner in clocks || sbn.opPkg in clocks ||
+        val clock = pkg in clocks || (system && !phone && (owner in clocks || sbn.opPkg in clocks ||
+            (sbn.isOngoing && (
             n.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN) ||
             n.category == "stopwatch" || n.channelId.orEmpty().lowercase().let {
                 "timer" in it || "stopwatch" in it
             } || n.extras.getCharSequence(Notification.EXTRA_TITLE)?.take(80)?.toString()?.lowercase()?.let {
                 "타이머" in it || "스톱워치" in it || "timer" in it || "stopwatch" in it
-            } == true))
+            } == true))))
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) {
             removed(sbn.key); return
         }
@@ -305,31 +326,39 @@ class LiveHub(
         val title = field(Notification.EXTRA_TITLE)
         val hints = "$title $text ${n.channelId}".lowercase()
         val commands = n.actions.orEmpty().map { it.title?.toString()?.trim()?.lowercase() }
-        val paused = commands.any { CallActions.clock(it.orEmpty()) == Control.RESUME } ||
+        val controls = commands.mapNotNull { CallActions.clock(it.orEmpty()) }
+        val pauseHint = Control.RESUME in controls ||
             "일시정지됨" in hints || "일시 중지됨" in hints || "일시 중지 중" in hints || "paused" in hints
         val now = SystemClock.elapsedRealtime()
         val previous = queue.ordered.firstOrNull { it.key == id }
         val ringing = n.category == Notification.CATEGORY_ALARM && (n.fullScreenIntent != null ||
             commands.any { it == "다시 울림" || it == "snooze" })
-        if (!(sbn.isOngoing || chrono || down || paused || ringing || commands.isNotEmpty())) return null
         val samsung = sbn.packageName in samsungClocks || sbn.packageName==ActivityPolicy.SYSTEM_UI &&
-            (sbn.opPkg in samsungClocks || n.contentIntent?.creatorPackage in samsungClocks || e.containsKey(ONE_UI_CHRONO))
-        val timer = down || "타이머" in hints || "timer" in hints || previous?.face == Face.TIMER
+            (sbn.opPkg in samsungClocks || n.contentIntent?.creatorPackage in samsungClocks ||
+                e.containsKey(ONE_UI_CHRONO) || e.containsKey(ONE_UI_DATA))
+        val timerHint = down || n.category=="timer" || "타이머" in hints || "timer" in hints
+        val ended = !sbn.isOngoing && controls.isEmpty() &&
+            listOf("timer finished","timer ended","타이머 완료","타이머 종료").any { it in hints }
+        if (ended && !ringing) return null
+        val previousTimer = previous?.takeIf { it.face==Face.TIMER }
+        val timer = timerHint || previousTimer!=null
         val customView by lazy(LazyThreadSafetyMode.NONE) {
             if (samsung) samsungClockView(source,n,now,timer,samsungClocks) else null
         }
+        if (!(sbn.isOngoing || chrono || down || pauseHint || ringing || controls.isNotEmpty() ||
+            (samsung && (customView?.clock?.countdown==true ||
+                (timer && customView?.seconds!=null))) || (previousTimer!=null && timerHint))) return null
         val face = when {
-            "스톱워치" in hints || "stopwatch" in hints || n.category == "stopwatch" -> Face.STOPWATCH
-            down || "타이머" in hints || "timer" in hints -> Face.TIMER
             ringing -> Face.ALARM
-            previous?.face == Face.TIMER && (sbn.isOngoing || paused) -> Face.TIMER
-            customView?.clock?.countdown == true -> Face.TIMER
+            "스톱워치" in hints || "stopwatch" in hints || n.category == "stopwatch" -> Face.STOPWATCH
+            timer || customView?.clock?.countdown == true -> Face.TIMER
             chrono && sbn.isOngoing -> Face.STOPWATCH
             customView?.clock?.countdown == false && sbn.isOngoing -> Face.STOPWATCH
             else -> return null
         }
         val prior = previous?.takeIf { it.face == face }
         val countdown = face == Face.TIMER
+        val paused = pauseHint || (Control.PAUSE !in controls && !chrono && customView?.clock==null && prior?.clock?.paused==true)
         val time = if (face == Face.ALARM) null else {
             val wall = System.currentTimeMillis()
             val chip = if (samsung) sequenceOf("android.shortCriticalText", "chipExpandedText", "chipText",
@@ -360,6 +389,7 @@ class LiveHub(
     internal companion object {
         private const val ONE_UI = "android.ongoingActivityNoti."
         private const val ONE_UI_CHRONO = ONE_UI + "chronometerRemoteView"
+        private const val ONE_UI_DATA = "android.ongoingActivityData"
 
         /** Some Samsung Clock versions publish the time only through the Now Bar chip. */
         @Suppress("DEPRECATION")
@@ -371,7 +401,7 @@ class LiveHub(
             val sources = sequenceOf(n,n.publicVersion).filterNotNull().flatMap { notice ->
                 val extras = notice.extras
                 val chip = runCatching { BundleCompat.getParcelable(extras,ONE_UI_CHRONO,RemoteViews::class.java) }.getOrNull()
-                val nested = runCatching { extras.getBundle("android.ongoingActivityData")?.let {
+                val nested = runCatching { extras.getBundle(ONE_UI_DATA)?.let {
                     BundleCompat.getParcelable(it,ONE_UI_CHRONO,RemoteViews::class.java)
                 } }.getOrNull()
                 sequenceOf(chip,nested,notice.contentView,notice.bigContentView,notice.headsUpContentView).filterNotNull()
@@ -448,7 +478,7 @@ class LiveHub(
     fun perform(id: String, control: Control, value: Long = 0): Boolean {
         if (life.closed || queue.ordered.none { it.key == id && control in it.controls }) return false
         val now = SystemClock.elapsedRealtime()
-        if (control != Control.SEEK && lastAction == (id to control) && now-lastActionTime < 240) return false
+        if (control != Control.SEEK && lastAction == (id to control) && now-lastActionTime < 240) return control==Control.OPEN
         lastAction = id to control
         lastActionTime = now
         if (control == Control.OPEN) return open(id)

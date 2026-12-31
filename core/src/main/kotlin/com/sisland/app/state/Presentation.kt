@@ -57,9 +57,11 @@ fun LiveItem.cardStyle() = when (face) {
     else -> CardStyle.FULL
 }
 
+fun LiveItem.staysInSourceApp() = kind==Kind.TIMER && face==Face.TIMER
+
 /** Keep music on the camera and let a running timer detach. Do not expose metadata on the keyguard. */
 fun ActivityQueue.pages(locked: Boolean, inApp: Set<String>): List<LiveItem> =
-    ordered.filter { locked || it.key !in inApp || it.face==Face.INCOMING }.sortedBy {
+    ordered.filter { locked || it.key !in inApp || it.face==Face.INCOMING || it.staysInSourceApp() }.sortedBy {
         when {
             it.kind == Kind.CALL -> 0
             it.kind == Kind.MEDIA && it.track?.playing == true -> 1

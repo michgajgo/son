@@ -4,10 +4,11 @@ package com.sisland.app.geometry
 enum class IslandMotion(val damping: Float, val stiffness: Float) {
     OPEN(.80f, 440f),
     CLOSE(.90f, 535f),
-    COMPACT(.84f, 510f),
-    RETRACT(1f, 375f);
+    COMPACT(.84f, 510f);
 
     companion object {
+        const val RETRACT_MS = 320
+        const val RETRACT_CONTENT_MS = 90
         private fun smooth(t: Float) = t.coerceIn(0f,1f).let { it*it*(3f-2f*it) }
         fun exitAlpha(progress: Float) = 1f-smooth(progress/.67f)
         fun enterAlpha(progress: Float) = smooth((progress-.20f)/.67f)

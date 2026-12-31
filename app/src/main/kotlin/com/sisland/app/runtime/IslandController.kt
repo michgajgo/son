@@ -54,6 +54,7 @@ class IslandController(private val app: Application) {
     private var dwell: Dwell? = null
     private val delayedCharge = WakeCharge()
     private var sawKeyguard = false
+    private var measuredForeground = ""
     private var retry: Job? = null
     private var backoff = 1000L
     private val interactions = Interactions(::perform,::expand,{ key ->
@@ -143,6 +144,7 @@ class IslandController(private val app: Application) {
             banner?.cancel(); banner = null
             delayedCharge.remember(null,0L)
             sawKeyguard = false
+            measuredForeground = ""
             val old = listener.get()
             listener.clear()
             flow.value = current.copy(listenerReady = false)
@@ -196,18 +198,20 @@ class IslandController(private val app: Application) {
         try {
             val t = CutoutTracker(source, life, ::measure, ::refresh)
             tracker = t
-            guard = VisibilityGuard(source).also { it.watch(life,current.options) }
+            guard = VisibilityGuard(source).also { it.watch(life) }
             t.watch()
             t.schedule()
             val notifications = listener.get() ?: return stop(Reason.DISCONNECTED)
             val feed = LiveHub(notifications, life, { queue ->
                 if (!life.closed && queue != current.queue) {
                     if (queue.ordered.firstOrNull()?.kind == com.sisland.app.activity.Kind.CALL ||
+                        queue.ordered.any { it.staysInSourceApp() } ||
                         (current.pulse?.type == Mini.RECORD && queue.ordered.any {
                             it.face == com.sisland.app.activity.Face.RECORD || it.face == com.sisland.app.activity.Face.SCREEN
                         })) {
                         banner?.cancel()
-                        flow.value = current.copy(pulse=null)
+                        dwell=null
+                        flow.value = current.copy(pulse=null,pulseExpanded=false,pulseClosing=false)
                     }
                     change(IslandEvent.Activities(life.id, queue))
                 }
@@ -308,7 +312,8 @@ class IslandController(private val app: Application) {
     private fun pulse(p: Pulse) {
         if (current.phase != Phase.RUNNING || current.authenticating || current.reason!=null || current.preview!=null ||
             current.queue.expanded!=null || (current.keyguard && (!current.options.showLocked || !p.type.lockSafe)) ||
-            current.queue.ordered.firstOrNull()?.kind == com.sisland.app.activity.Kind.CALL) return
+            current.queue.ordered.firstOrNull()?.kind == com.sisland.app.activity.Kind.CALL ||
+            current.queue.ordered.any { it.staysInSourceApp() }) return
         if (current.pulse?.type == Mini.CHARGE && (p.type == Mini.UNLOCK || p.type == Mini.UNLOCK_CHECK)) return
         if (p.type == Mini.RECORD && current.queue.ordered.any { it.face == com.sisland.app.activity.Face.RECORD }) return
         if (current.pulse != null && !current.pulseClosing && (current.pulseExpanded || dwell?.paused == true ||
@@ -362,17 +367,29 @@ class IslandController(private val app: Application) {
             }
             PulseAction.OPEN -> if (current.visible && tracker?.locked() == false) {
                 val notice = p.notice
-                if (notice != null && hub?.openNotice(notice) != true)
-                    android.widget.Toast.makeText(app,"이 알림을 열 수 없어요.",android.widget.Toast.LENGTH_SHORT).show()
-                dismiss(p)
+                if (notice != null && hub?.openNotice(notice) == true) clearPulse()
+                else {
+                    if (notice != null)
+                        android.widget.Toast.makeText(app,"이 알림을 열 수 없어요.",android.widget.Toast.LENGTH_SHORT).show()
+                    dismiss(p)
+                }
                 if (p.type==Mini.TORCH_ON || p.type==Mini.TORCH_OFF) setTorch(!current.torch.on)
             }
         }
     }
+    private fun clearPulse() {
+        banner?.cancel()
+        dwell=null
+        flow.value=current.copy(pulse=null,pulseExpanded=false,pulseClosing=false)
+        render()
+    }
     private fun expand(key: String?) {
         if (tracker?.locked() != false || current.preview != null) return
         val p=current.pulse
-        if (p!=null) dismiss(p) else hub?.expand(key)
+        if (p!=null) dismiss(p) else if (key==null || current.queue.pages(false,
+                hub?.foregroundKeys(guard?.foreground.orEmpty()).orEmpty()).any { it.key==key }) {
+            hub?.expand(key)
+        }
     }
 
     private fun measure(t: CutoutTracker) {
@@ -389,13 +406,23 @@ class IslandController(private val app: Application) {
             // Publish only the completed measurement. IME insets must not produce a hidden frame.
             val measuring = IslandReducer.apply(current, IslandEvent.Measuring(id))
             val measured = IslandReducer.apply(measuring, IslandEvent.Measured(id,measuring.revision,m,asleep))
+            guard?.sync()
+            val foreground=guard?.foreground.orEmpty()
+            val changedApp=foreground!=measuredForeground
+            measuredForeground=foreground
             val hidden = measured.reason ?: if (keyguard) null else guard?.reason(current.options,t.barsHidden())
+            val remainingPulse = current.pulse?.takeIf { hidden==null && (!keyguard || it.type.lockSafe) }
+            if (remainingPulse==null && current.pulse!=null) {
+                banner?.cancel()
+                dwell=null
+            }
             flow.value = measured.copy(calibration = calibrationFor(m), reason=hidden, keyguard=keyguard,
                 preview=if (keyguard) null else current.preview,
-                pulse=current.pulse?.takeIf { hidden==null && (!keyguard || it.type.lockSafe) })
+                pulse=remainingPulse,pulseExpanded=remainingPulse!=null && current.pulseExpanded,
+                pulseClosing=remainingPulse!=null && current.pulseClosing)
             val expandedKey=current.queue.expanded
             if (expandedKey!=null && (hidden!=null || keyguard ||
-                hub?.foregroundKeys(guard?.foreground.orEmpty())?.contains(expandedKey)==true)) hub?.expand(null)
+                (changedApp && hub?.foregroundKeys(foreground)?.contains(expandedKey)==true))) hub?.expand(null)
             render()
             if (hidden == null && !asleep) {
                 val charging = delayedCharge.take(SystemClock.elapsedRealtime())
@@ -440,8 +467,7 @@ class IslandController(private val app: Application) {
             source.host.show(pill, m, current, { if (life?.closed == false) remeasure() },
                 { if (life?.closed == false) stop(Reason.POSITION) else source.host.remove() }, interactions,
                 if (current.preview!=null || current.keyguard) emptySet() else hub?.foregroundKeys(guard?.foreground.orEmpty()).orEmpty(),
-                hub?.noticeApps(current.keyguard).orEmpty(),
-                idleSettled=if (settleIdle) ({ if (!current.visible && current.preview==null) source.host.remove() }) else null)
+                hub?.noticeApps(current.keyguard).orEmpty())
             if (source.host.attached && !localPreview) backoff = 1000L
         } catch (_: RuntimeException) { stop(Reason.WINDOW) }
     }
@@ -455,8 +481,11 @@ class IslandController(private val app: Application) {
         val source=service.get() ?: return false
         val life=session ?: return false
         val g=guard ?: return false
+        val t=tracker ?: return false
         if (life.closed || !source.host.attached || !current.visible || current.preview!=null ||
-            tracker?.locked()!=false || current.options.blocked(pkg)) return false
+            t.locked() || current.options.blocked(pkg)) return false
+        g.sync()
+        if (g.reason(current.options,t.barsHidden())!=null) return false
         launchWatch?.cancel()
         val tap=OpenFromIsland(pkg,g.foreground,g.revision)
         val options=source.host.launchOptions(pending=true)
@@ -481,9 +510,11 @@ class IslandController(private val app: Application) {
         },::launchPackage) {
             launchWatch=scope.launch {
                 delay(850)
-                if (life.closed || session!==life || tracker?.locked()!=false || current.reason!=null || current.options.blocked(pkg) ||
-                    current.preview!=null || !tap.stillWaiting(g.foreground,g.revision)) return@launch
-                if (!launchPackage()) failedOpen()
+                if (life.closed || session!==life || t.locked() || current.authenticating || current.reason!=null ||
+                    current.options.blocked(pkg) || current.preview!=null) return@launch
+                g.sync()
+                if (g.reason(current.options,t.barsHidden())!=null) return@launch
+                tap.retryIfWaiting(g.foreground,g.revision) { if (!launchPackage()) failedOpen() }
             }
         }
     }
@@ -548,7 +579,6 @@ class IslandController(private val app: Application) {
             flow.value=current.copy(options=old.copy(dockTransparency=level))
     }
     fun options(o: Options) {
-        if (current.options.hideKeyboard != o.hideKeyboard) runCatching { guard?.configure(o) }
         banner?.cancel()
         dwell=null
         flow.value=current.copy(options=o,pulse=null,pulseExpanded=false,pulseClosing=false)
@@ -565,7 +595,6 @@ class IslandController(private val app: Application) {
                     dirty.clear(); profiles.clear(); profiles.putAll(saved.profiles)
                     flow.value = current.copy(options=saved.options,calibration=calibrationFor(current.measurement),
                         hasBackup=saved.hasBackup,saveFailed=false,drift=0)
-                    guard?.configure(saved.options)
                     remeasure()
                 }.onFailure { flow.value = current.copy(saveFailed=true) }
             }

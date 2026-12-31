@@ -31,7 +31,9 @@ data class Morph(val layout: LiveLayout, val target: Frame, val header: Int, val
 
     fun at(from: Frame, value: Float, vertical: Float = value): Frame {
         if (value == 1f && vertical == 1f) return target
-        val body = layout.between(from.main,value,vertical)
+        if (value == 0f && vertical == 0f) return from
+        val body = if (target.main.box==layout.lens) layout.intoLens(from.main,value,vertical)
+            else layout.between(from.main,value,vertical)
         val f = value.coerceIn(0f,1f)
         fun dock(main: Box, bubble: Box): Box {
             val inset = min(main.width,main.height)/2

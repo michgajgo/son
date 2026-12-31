@@ -44,7 +44,6 @@ class OverlayHost(private val service: IslandAccessibilityService) {
     private var drawn by mutableStateOf<Frame?>(null)
     private var viewport by mutableStateOf<Box?>(null)
     private var verification: Runnable? = null
-    private var finishIdle: (() -> Unit)? = null
     private var resizing = false
     val attached get() = view?.isAttachedToWindow == true
 
@@ -59,8 +58,7 @@ class OverlayHost(private val service: IslandAccessibilityService) {
     }
 
     fun show(base: Pill, measurement: Measurement, state: IslandState, insetsChanged: () -> Unit,
-             misplaced: () -> Unit, actions: Interactions, inApp: Set<String>, noticeApps: List<String>,
-             idleSettled: (() -> Unit)? = null) {
+             misplaced: () -> Unit, actions: Interactions, inApp: Set<String>, noticeApps: List<String>) {
         if (!DeviceGate.supported()) return remove()
         val next = buildScene(base, measurement, state, inApp = inApp, noticeApps = noticeApps,
             cameraAllowed = service.checkSelfPermission(android.Manifest.permission.CAMERA) ==
@@ -68,11 +66,10 @@ class OverlayHost(private val service: IslandAccessibilityService) {
         val before = scene
         if (before != null && (before.morph.layout.screen != measurement.screen ||
                 view?.let { !it.isAttachedToWindow && it.parent == null } == true)) remove()
-        if (idleSettled!=null && !next.showPill && drawn==next.morph.target && !resizing) {
-            idleSettled()
+        if (!next.needsWindow && (!attached || (drawn==next.morph.target && !resizing))) {
+            remove()
             return
         }
-        finishIdle = idleSettled
         if (scene == next && attached) return
         scene = next
         val old = view
@@ -111,7 +108,7 @@ class OverlayHost(private val service: IslandAccessibilityService) {
         }
         params = lp
         root.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && scene?.card == true && scene?.touch == true) {
+            if (view===root && event.actionMasked == MotionEvent.ACTION_OUTSIDE && scene?.card == true && scene?.touch == true) {
                 root.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 actions.expand(null)
             }
@@ -122,9 +119,7 @@ class OverlayHost(private val service: IslandAccessibilityService) {
             val window = viewport ?: return@setContent
             if (Build.VERSION.SDK_INT >= 33 && current.barHeight > 0) {
                 StatusBarOverlay(service,current.morph.layout.screen,current.barHeight,current.statusInset,
-                    current.morph.layout.lens,current.options,current.noticeApps,
-                    maskLeft=current.options.maskNowBar(current.locked),
-                    leftOnly=!current.options.useStatusStrip(current.locked) || !current.options.nativeIconsHidden) {
+                    current.morph.layout.lens,current.options,current.noticeApps) {
                     drawn ?: first
                 }
             }
@@ -137,8 +132,9 @@ class OverlayHost(private val service: IslandAccessibilityService) {
                 if (view === root && scene?.morph == current.morph) {
                     update(root, if (settled) current.surfaceBounds else current.surfaceBounds.union(window), frame)
                     if (settled) {
-                        val done = finishIdle?.takeIf { scene?.showPill==false }
-                        if (done!=null) { finishIdle=null; done() } else verify(root,frame,misplaced)
+                        if (scene?.needsWindow==false) root.post {
+                            if (view===root && scene?.needsWindow==false && drawn==frame && !resizing) remove()
+                        } else verify(root,frame,misplaced)
                     }
                 }
             }
@@ -226,7 +222,6 @@ class OverlayHost(private val service: IslandAccessibilityService) {
         view = null
         owner = null
         params = null
-        finishIdle = null
         scene = null
         drawn = null
         viewport = null

@@ -15,7 +15,7 @@ class OptionsJsonTest {
             "0,0,100,100,100,100,10,160,0,42,4,100,100,0,35,36,37")
         val options=OptionsJson.decode(backup.getString("options"))
         assertTrue(options.transparent)
-        assertFalse(options.nativeIconsHidden || options.hideNowBar)
+        assertFalse(options.nativeIconsHidden)
         val migrated=OptionsJson.decode("""{"transparent":false,"torchShortcut":true}""")
         assertTrue(migrated.transparent && !migrated.torchShortcut)
         assertTrue(options.fullscreen && options.cleanStatus)
@@ -28,7 +28,7 @@ class OptionsJsonTest {
 
     @Test fun dockSettingRoundTripsWithoutChangingOtherKeys() {
         val options=Options(dockTransparency=78,transparent=false,showLocked=false,carrier=true,eventMs=6500,
-            hideNowBar=true,nativeIconsHidden=true,torchShortcut=true)
+            nativeIconsHidden=true,torchShortcut=true)
         val raw=OptionsJson.encode(options)
         val fields=JSONObject(raw)
         assertTrue(fields.has("transparent") && fields.has("showLocked") && fields.has("carrier"))
@@ -36,5 +36,12 @@ class OptionsJsonTest {
         assertEquals(100,OptionsJson.decode("""{"dockTransparency":200}""").dockTransparency)
         assertEquals(0,OptionsJson.decode("""{"dockTransparency":-8}""").dockTransparency)
         assertTrue(OptionsJson.decode(null).transparent)
+    }
+
+    @Test fun oldScreenMaskIsIgnoredEvenWhenEnabledInABackup() {
+        val migrated=OptionsJson.decode("""{"hideNowBar":true,"nativeIconsHidden":true,"dockTransparency":78}""")
+        assertTrue(migrated.nativeIconsHidden)
+        assertEquals(78,migrated.dockTransparency)
+        assertFalse(JSONObject(OptionsJson.encode(migrated)).has("hideNowBar"))
     }
 }

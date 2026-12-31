@@ -41,10 +41,10 @@ class DisplayMeasurement(context: Context) {
                 path.computeBounds(bounds,true)
                 val r = android.graphics.Rect()
                 bounds.roundOut(r)
-                Box(r.left,r.top,r.right,r.bottom).takeIf { it.inside(screen) && it.union(reported)==reported }
+                Box(r.left,r.top,r.right,r.bottom).takeIf { it.inside(screen) }
             }
         } else null
-        return Measurement(screen, (lens ?: reported)?.let(CutoutGeometry::camera),
+        return Measurement(screen, reported?.let { CutoutGeometry.camera(it,lens) },
             full.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top)
     }
 }

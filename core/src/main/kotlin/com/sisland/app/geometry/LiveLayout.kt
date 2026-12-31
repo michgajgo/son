@@ -5,6 +5,22 @@ import kotlin.math.*
 /** The gap is in display coordinates and never moves with manual calibration. */
 data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, val gapEnd: Int,
                       val lens: Box, val minTop: Int) {
+    /** Finish on the measured opening, not the configured pill baseline or the safe inset. */
+    fun intoLens(from: Pill, fraction: Float, vertical: Float): Pill {
+        val x = fraction.coerceIn(0f,1f)
+        val y = vertical.coerceIn(0f,1f)
+        if (x==0f && y==0f) return from
+        if (x==1f && y==1f) return target
+        fun mix(a: Int, b: Int, t: Float) = (a+(b-a)*t).roundToInt()
+        val a = from.box
+        val box = Box(mix(a.left,lens.left,x),mix(a.top,lens.top,y),
+            mix(a.right,lens.right,x),mix(a.bottom,lens.bottom,y))
+        val cap = min(box.width,box.height)/2f
+        val round = (from.radius/(min(a.width,a.height)/2f)).coerceIn(0f,1f)
+        val flat = (1f-x/.72f).coerceIn(0f,1f)
+        return Pill(box,cap*(1f-(1f-round)*flat*flat),from.manualY)
+    }
+
     fun between(from: Pill, fraction: Float, vertical: Float = fraction): Pill {
         if (fraction == 0f && vertical == 0f) return from
         if (fraction == 1f && vertical == 1f) return target

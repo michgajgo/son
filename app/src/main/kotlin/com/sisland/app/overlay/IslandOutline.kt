@@ -14,6 +14,10 @@ internal fun Path.addIslandContour(left: Float, top: Float, right: Float, bottom
     val shortSide=min(right-left,bottom-top)
     if (shortSide<=0f) return
     val radius=requestedRadius.coerceIn(0f,shortSide/2f)
+    if (radius==shortSide/2f) {
+        addRoundRect(left,top,right,bottom,radius,radius,Path.Direction.CW)
+        return
+    }
     if (radius==0f) {
         addRect(left,top,right,bottom,Path.Direction.CW)
         return

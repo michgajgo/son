@@ -108,7 +108,16 @@ function renderTime() {
   timerText.setAttribute('aria-label',`남은 시간 ${text}`);
   pause.disabled=secs===0;
   pause.textContent=deadline?'일시정지':'계속';
-  if (deadline && secs>0) tick=setTimeout(renderTime,Math.max(20,left-(secs-1)*1000));
+  if (deadline && secs===0) finishTimer();
+  else if (deadline) tick=setTimeout(renderTime,Math.max(20,left-(secs-1)*1000));
+}
+function finishTimer(moveFocus=false){
+  sample=sample==='pair'?'music':'idle';
+  expanded=null;
+  remaining=222000;
+  deadline=0;
+  render();
+  if (moveFocus) $(`[data-sample="${sample}"]`).focus();
 }
 function render(){
   const content=enabled && samples[sample], live=Boolean(content||enabled&&!$('#idle-pref').checked);
@@ -122,7 +131,6 @@ function render(){
   bubble.hidden=!pair;
   bubble.setAttribute('aria-expanded',String(pair && expanded==='timer'));
   const opening=opened && card.hidden;
-  $('#now-chip').hidden=enabled && $('#mask-pref').checked;
   card.hidden=!opened;
   $('#timer-controls').hidden=expanded!=='timer';
   $('#torch-controls').hidden=expanded!=='torch';
@@ -154,6 +162,7 @@ const toggleCard=kind=>{expanded=expanded===kind?null:kind;render()};
 island.addEventListener('click',()=>toggleCard(sample==='pair'||sample==='card'?'music':sample));
 bubble.addEventListener('click',()=>toggleCard('timer'));
 $('#fold').addEventListener('click',()=>{const trigger=sample==='pair'&&expanded==='timer'?bubble:island;expanded=null;render();trigger.focus()});
+$('#timer-stop').addEventListener('click',()=>finishTimer(true));
 pause.addEventListener('click',()=>{
   if (deadline) { remaining=timerLeft(); deadline=0; }
   else deadline=performance.now()+remaining;
@@ -180,7 +189,6 @@ glassLevel.addEventListener('input',()=>{
 });
 renderGlass();
 $('#idle-pref').addEventListener('change',render);
-$('#mask-pref').addEventListener('change',render);
 let screen='normal';
 function renderScreen(){
   const hidden=screen==='protected'||(screen==='fullscreen'&&$('#fullscreen-pref').checked)||(screen==='feed'&&$('#insta-pref').checked);

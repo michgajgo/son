@@ -106,10 +106,6 @@ private fun StatusOptions(o: Options, controller: IslandController, tile: ()->Un
     }
     Sheet(gap=6.dp) {
         Title("상태바와 잠금화면")
-        OptionSwitch("Now Bar 가리기",o.hideNowBar,
-            "아일랜드를 켜면 화면 왼쪽 위를 단색으로 덮고 시계를 다시 표시해요. Now Brief와 주변 알림 아이콘도 함께 가려져요. 잠금화면에는 적용하지 않아요.") {
-            controller.options(o.copy(hideNowBar=it))
-        }
         OptionSwitch("샘손 상태바",o.cleanStatus,"기본 시계와 배터리 아래로 카드를 펼치고, 카드 안에 시간과 연결 상태를 표시해요.") { controller.options(o.copy(cleanStatus=it)) }
         if (o.cleanStatus || (o.showLocked && o.cleanLockStatus)) {
             OptionSwitch("기본 아이콘을 이미 숨겼어요",o.nativeIconsHidden,
@@ -117,29 +113,16 @@ private fun StatusOptions(o: Options, controller: IslandController, tile: ()->Un
                 controller.options(o.copy(nativeIconsHidden=it))
             }
         }
-        if (o.cleanStatus || o.hideNowBar || (o.showLocked && o.cleanLockStatus)) {
+        if (o.cleanStatus || (o.showLocked && o.cleanLockStatus)) {
             OptionSwitch("24시간제",o.clock24) { controller.options(o.copy(clock24=it)) }
             OptionSwitch("통신사 이름 표시",o.carrier) { controller.options(o.copy(carrier=it)) }
             OptionSwitch("Wi-Fi·모바일 데이터 표시",o.networkLabel) { controller.options(o.copy(networkLabel=it)) }
-            if (o.nativeIconsHidden || o.hideNowBar) {
+            if (o.nativeIconsHidden) {
                 Text("화면 위 시간과 아이콘 색상",fontWeight=FontWeight.SemiBold)
                 Choices(listOf("시스템 테마","흰색","검정"),o.ink.ordinal) {
                     controller.options(o.copy(ink=StatusInk.entries[it]))
                 }
             }
-        }
-        if (o.nativeIconsHidden) Action("QuickStar 열기") {
-            context.openFirst(
-                context.packageManager.getLaunchIntentForPackage("com.samsung.android.qstuner"),
-                context.packageManager.getLaunchIntentForPackage("com.samsung.android.goodlock"),
-                Intent(Intent.ACTION_VIEW,"samsungapps://ProductDetail/com.samsung.android.goodlock".toUri()))
-        }
-        Action("삼성 Now Bar 설정 열기") {
-            context.openFirst(
-                Intent("com.samsung.settings.NOW_BAR").setPackage("com.android.settings"),
-                Intent("com.samsung.settings.LOCKSCREEN_AND_AOD_SETTINGS").setPackage("com.android.settings"),
-                Intent().setClassName("com.android.settings","com.android.settings.Settings\$LockScreenSettingsActivity"),
-                Intent(Settings.ACTION_SETTINGS))
         }
         OptionSwitch("잠금화면에 표시",o.showLocked,"잠금 중에는 제목·표지·버튼을 숨겨요.") { controller.options(o.copy(showLocked=it)) }
         if (o.showLocked) {
@@ -151,6 +134,24 @@ private fun StatusOptions(o: Options, controller: IslandController, tile: ()->Un
                 controller.options(o.copy(unlockCheck=it==1))
             }
             Detail("휴대폰 잠금이 풀릴 때만 표시해요.")
+        }
+    }
+    Sheet(gap=6.dp) {
+        Title("삼성 음악 제목 표시 끄기")
+        Detail("One UI 9의 최신 QuickStar에서 표시 아이콘 설정 → Ongoing Chip을 끄세요. 상단 음악 제목과 다른 진행 중 표시가 사라져요. 음악 재생과 일반 상태 아이콘은 그대로예요.")
+        Action("QuickStar 또는 Good Lock 열기") {
+            context.openFirst(
+                context.packageManager.getLaunchIntentForPackage("com.samsung.android.qstuner"),
+                context.packageManager.getLaunchIntentForPackage("com.samsung.android.goodlock"),
+                Intent(Intent.ACTION_VIEW,"samsungapps://ProductDetail/com.samsung.android.goodlock".toUri()))
+        }
+        Detail("메뉴가 없으면 QuickStar를 업데이트해 보세요. 지원하지 않는 버전에서는 삼성 Now Bar의 앱별 실시간 알림 설정을 확인하세요. 앱에서 삼성 설정을 대신 바꿀 수는 없어요.")
+        Action("삼성 Now Bar 설정 찾아가기") {
+            context.openFirst(
+                Intent("com.samsung.settings.NOW_BAR").setPackage("com.android.settings"),
+                Intent("com.samsung.settings.LOCKSCREEN_AND_AOD_SETTINGS").setPackage("com.android.settings"),
+                Intent().setClassName("com.android.settings","com.android.settings.Settings\$LockScreenSettingsActivity"),
+                Intent(Settings.ACTION_SETTINGS))
         }
     }
     Sheet {

@@ -69,8 +69,12 @@ data class Measurement(val screen: Screen, val hole: Box?, val statusInset: Int 
 object CutoutGeometry {
     // A top-attached safe inset is not the diameter of a round front camera.
     // Only trim the empty strip above it when no tighter path is available.
-    fun camera(box: Box): Box = if (box.top==0 && box.height>box.width && box.width>0)
-        box.copy(top=box.bottom-box.width) else box
+    fun camera(box: Box, path: Box? = null): Box {
+        val tight = path?.takeIf { it.width>0 && it.height>0 && it.union(box)==box &&
+            it.height.toFloat()/it.width in .8f..1.2f }
+        return tight ?: if (box.top==0 && box.height>box.width && box.width>0)
+            box.copy(top=box.bottom-box.width) else box
+    }
 
     fun detect(screen: Screen, rects: List<Box>, safeTop: Int): Box? {
         if (!screen.portrait) return null

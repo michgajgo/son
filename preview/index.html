@@ -43,7 +43,7 @@
           <div class="stage-top"><span>9:08</span><button id="island" class="island" type="button" aria-label="활동 카드 열기" aria-expanded="false" aria-controls="expanded" disabled><span id="glyph" aria-hidden="true"></span><span class="hole" aria-hidden="true"></span><span id="wave" aria-hidden="true"></span></button><button id="timer-bubble" type="button" aria-expanded="false" aria-controls="expanded" hidden><span aria-hidden="true">◷</span><span id="bubble-time"></span></button><span>5G <i class="battery" aria-hidden="true"></i></span></div>
           <div id="expanded" class="expanded" hidden>
             <div class="expanded-top"><div><strong id="activity-name"></strong><span id="activity-hint">활동 예시</span></div><button type="button" id="fold">접기</button></div>
-            <div id="timer-controls" class="expanded-timer" hidden><span id="expanded-time" aria-label="타이머 잔여 시간"></span><button type="button" id="timer-pause">일시정지</button></div>
+            <div id="timer-controls" class="expanded-timer" hidden><span id="expanded-time" aria-label="타이머 잔여 시간"></span><div class="timer-actions"><button type="button" id="timer-pause">일시정지</button><button type="button" id="timer-stop">타이머 종료</button></div></div>
             <div id="torch-controls" class="expanded-torch" hidden>
               <div class="torch-scene" aria-hidden="true"><span class="torch-beam"></span><span class="torch-head"></span></div>
               <div class="torch-adjust"><label for="torch-level">손전등 밝기</label><input id="torch-level" name="torch-level" type="range" min="1" max="5" step="1" value="3" autocomplete="off"><output id="torch-value" for="torch-level">3 / 5</output></div>
@@ -61,10 +61,8 @@
         <article class="sheet detail-row glass-setting"><label for="glass-level"><b>하단 독 투명도</b><output id="glass-value" for="glass-level">55%</output></label><input id="glass-level" name="glass-level" type="range" min="0" max="100" value="55" autocomplete="off"><p>0%는 불투명해요. 이 예시는 브라우저에만 저장돼요.</p></article>
         <article class="sheet detail-row accent"><h3>필요할 때만</h3><p>알약이 보이는 상황을 선택하세요.</p></article>
         <article class="sheet settings"><label><span><b>활동이 없을 때 알약 숨기기</b><small>대기 중에는 순정 펀치홀만 보여요.</small></span><input id="idle-pref" type="checkbox" checked></label><label><span><b>전체 화면·게임에서 숨기기</b><small>전체 화면을 가리지 않아요.</small></span><input type="checkbox" id="fullscreen-pref" checked></label><label><span><b>인스타그램에서 숨기기</b><small>앱별 숨김 설정의 예시예요.</small></span><input type="checkbox" id="insta-pref"></label></article>
-        <article class="sheet detail-row now-demo" aria-labelledby="now-title">
-          <h3 id="now-title" translate="no">Now Bar 가리기</h3><p>아일랜드가 켜져 있을 때 왼쪽 위의 표시를 가려요. 삼성 배터리는 그대로 남아요.</p>
-          <div class="now-row" aria-label="상단 표시 예시"><span>9:08 <span id="now-chip" translate="no">Now Brief</span></span><i class="hole" aria-hidden="true"></i><span>5G <i class="battery" aria-hidden="true"></i></span></div>
-          <label class="mask-toggle"><span>이 예시에서 가리기</span><input id="mask-pref" name="mask_pref" type="checkbox" autocomplete="off"></label>
+        <article class="sheet detail-row" aria-labelledby="now-title">
+          <h3 id="now-title">삼성 음악 제목 표시 끄기</h3><p>One UI 9의 최신 <span translate="no">QuickStar</span>에서 <strong>표시 아이콘 설정 → <span translate="no">Ongoing Chip</span> 끄기</strong>를 선택하세요. 이 미리보기는 휴대폰의 설정을 바꾸지 않아요.</p>
         </article>
         <article class="sheet detail-row"><h3>활동 중 표시 확인</h3><p>상황을 바꾸면 음악이 재생 중일 때 알약을 표시할지 보여줘요.</p><div class="scenarios" aria-label="표시 상황 예시"><button type="button" data-screen="normal" aria-pressed="true">일반 화면</button><button type="button" data-screen="feed" aria-pressed="false">인스타그램 피드</button><button type="button" data-screen="fullscreen" aria-pressed="false">전체 화면</button><button type="button" data-screen="protected" aria-pressed="false">보호 앱</button><button type="button" data-screen="brief" translate="no" aria-pressed="false">Now Brief</button></div><p id="screen-note" role="status"></p></article>
       </section>
