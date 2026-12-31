@@ -37,16 +37,16 @@ internal val Inner = RoundedCornerShape(14.dp)
 @Composable
 internal fun IslandTheme(content: @Composable () -> Unit) {
     val scheme = if (isSystemInDarkTheme()) darkColorScheme(
-        background=Color(0xFF101013), surface=Color(0xFF1C1C22), surfaceVariant=Color(0xFF2A2A33),
-        outlineVariant=Color(0xFF383845), onSurface=Color(0xFFF9FAFB), onBackground=Color(0xFFF9FAFB),
-        onSurfaceVariant=Color(0xFF9AA3AE), secondary=Color(0xFFC6CBD2), primary=Color(0xFF4B96FF),
-        primaryContainer=Color(0x294B96FF), tertiary=Color(0xFF2DD48C), tertiaryContainer=Color(0x292DD48C),
-        error=Color(0xFFFF6B77), errorContainer=Color(0x29FF6B77), onPrimary=Color.White
+        background=Color(0xFF0C0C0E), surface=Color(0xFF18181B), surfaceVariant=Color(0xFF252529),
+        outlineVariant=Color(0xFF35353B), onSurface=Color(0xFFFAFAFA), onBackground=Color(0xFFFAFAFA),
+        onSurfaceVariant=Color(0xFFA1A1AA), secondary=Color(0xFFD4D4D8), primary=Color(0xFFF4F4F5),
+        primaryContainer=Color(0xFF2C2C32), tertiary=Color(0xFF34D399), tertiaryContainer=Color(0x2634D399),
+        error=Color(0xFFFF6B77), errorContainer=Color(0x26FF6B77), onPrimary=Color(0xFF111113)
     ) else lightColorScheme(
-        background=Color(0xFFF2F4F6), surface=Color.White, surfaceVariant=Color(0xFFF2F4F6),
-        outlineVariant=Color(0xFFE5E8EB), onSurface=Color(0xFF191F28), onBackground=Color(0xFF191F28),
-        onSurfaceVariant=Color(0xFF4B5D73), secondary=Color(0xFF4E5968), primary=Color(0xFF1455BD),
-        primaryContainer=Color(0xFFE8F3FF), tertiary=Color(0xFF137755), tertiaryContainer=Color(0xFFE6F7F0),
+        background=Color(0xFFF3F3F5), surface=Color.White, surfaceVariant=Color(0xFFEEEEF1),
+        outlineVariant=Color(0xFFE0E0E5), onSurface=Color(0xFF111113), onBackground=Color(0xFF111113),
+        onSurfaceVariant=Color(0xFF5C5D64), secondary=Color(0xFF3F4046), primary=Color(0xFF141416),
+        primaryContainer=Color(0xFFEBECEF), tertiary=Color(0xFF147A53), tertiaryContainer=Color(0xFFE6F4EE),
         error=Color(0xFFAF2940), errorContainer=Color(0xFFFFEBEE), onPrimary=Color.White
     )
     MaterialTheme(colorScheme=scheme, content=content)
@@ -117,8 +117,9 @@ internal fun Action(label: String, modifier: Modifier = Modifier, enabled: Boole
 internal fun ToggleTrack(on: Boolean) {
     val offset by animateFloatAsState(if (on) 22f else 0f,spring(.82f,480f),label="스위치")
     val track by animateColorAsState(if (on) Blue else MaterialTheme.colorScheme.outlineVariant,label="배경")
+    val thumb = if (on) MaterialTheme.colorScheme.onPrimary else Color.White
     Box(Modifier.size(52.dp,30.dp).background(track,CircleShape).padding(3.dp)) {
-        Box(Modifier.offset(x=offset.dp).size(24.dp).background(Color.White,CircleShape))
+        Box(Modifier.offset(x=offset.dp).size(24.dp).background(thumb,CircleShape))
     }
 }
 
@@ -156,7 +157,7 @@ internal fun Choices(labels: List<String>, selected: Int, segments: Boolean = fa
                 on -> Blue
                 else -> Fill
             }
-            val foreground = if (segments) { if (on) Ink else Muted } else if (on) Color.White else MaterialTheme.colorScheme.secondary
+            val foreground = if (segments) { if (on) Ink else Muted } else if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.secondary
             Box((if (segments) Modifier.weight(1f) else Modifier).heightIn(min=40.dp)
                 .clip(if (segments) RoundedCornerShape(11.dp) else CircleShape).background(bg)
                 .selectable(on,role=Role.Tab) { set(index) }.padding(horizontal=if (segments) 2.dp else 14.dp),

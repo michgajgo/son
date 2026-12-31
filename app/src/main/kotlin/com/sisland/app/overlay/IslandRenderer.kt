@@ -153,7 +153,10 @@ internal fun IslandRenderer(
             if (!direct && from != target) {
                 busyCallback(true)
                 frameCallback(from, false)
-                Animatable(0f).animateTo(1f,spring(shapeMotion.damping,shapeMotion.stiffness,visibilityThreshold=.003f)) {
+                val closingToLens = !scene.showPill && target.main.box == morph.layout.lens
+                val curve = if (closingToLens) spring(.92f,340f,visibilityThreshold=.002f)
+                    else spring(shapeMotion.damping,shapeMotion.stiffness,visibilityThreshold=.003f)
+                Animatable(0f).animateTo(1f,curve) {
                     val frame = morph.at(from, value)
                     if (frame != drawn) {
                         drawn = frame

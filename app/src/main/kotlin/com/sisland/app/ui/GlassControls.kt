@@ -60,9 +60,9 @@ private object DockBlur {
 }
 
 private object GlassSpec {
-    val bevel = Color(0xFFB9DFFF)
-    val blueRim = Color(0xFF6C9FDC)
-    val darkRim = Color(0xFF26384F)
+    val bevel = Color(0xFFE4E4E7)
+    val blueRim = Color(0xFFA1A1AA)
+    val darkRim = Color(0xFF3F3F46)
     val diffuse = 5.dp
     val fallbackBlur = 9.dp
     fun tint(dark: Boolean, transmission: Float) = 1f-transmission * if (dark) .25f else .40f
@@ -204,7 +204,7 @@ internal fun GlassDock(page: Page, backdrop: DockBackdrop, transparency: Int, op
         }
         Row(Modifier.fillMaxWidth().padding(5.dp).selectableGroup()) {
             entries.forEachIndexed { index,item ->
-                val color=if (index==(pressedIndex ?: selected)) (if (dark) Color(0xFFD3E8FF) else blue) else ink
+                val color=if (index==(pressedIndex ?: selected)) (if (dark) Color.White else blue) else ink
                 val scale by animateFloatAsState(if (!reduce && pressedIndex==index) 1.07f else 1f,
                     if (reduce) snap() else spring(.82f,520f),label="탭 탄성")
                 Column(Modifier.weight(1f).heightIn(min=56.dp).clip(CircleShape)
@@ -225,7 +225,9 @@ internal fun GlassToggle(checked: Boolean, onChange: (Boolean)->Unit) {
     var drag by remember { mutableStateOf<Float?>(null) }
     val offset by animateFloatAsState(drag ?: if (checked) 1f else 0f,spring(.65f,375f),label="스위치 물방울")
     val stretch by animateFloatAsState(if (drag!=null) 1.21f else 1f,spring(.62f,420f),label="스위치 탄성")
-    val track=if (checked) Color(0xFF216DDC) else MaterialTheme.colorScheme.outlineVariant
+    val track=if (checked) Blue else MaterialTheme.colorScheme.outlineVariant
+    val thumbColor=if (checked) MaterialTheme.colorScheme.onPrimary else Color.White
+    val thumbTint=if (checked) thumbColor else Color(0xFFE4E4E7)
     Box(Modifier.size(60.dp,48.dp).clip(CircleShape).semanticsLabel("샘손 사용")
         .toggleable(checked,role=Role.Switch,onValueChange=onChange)
         .pointerInput(Unit) {
@@ -245,7 +247,7 @@ internal fun GlassToggle(checked: Boolean, onChange: (Boolean)->Unit) {
             val left=(center-w/2).coerceIn(1f,size.width-w-1f)
             val rect=androidx.compose.ui.geometry.Size(w,h)
             drawRoundRect(Color.Black.copy(alpha=.18f),Offset(left,gap+1.dp.toPx()),rect,CornerRadius(h/2))
-            drawRoundRect(Brush.verticalGradient(listOf(Color.White,Color(0xFFD8E8FF))),Offset(left,gap),rect,CornerRadius(h/2))
+            drawRoundRect(Brush.verticalGradient(listOf(thumbColor,thumbTint)),Offset(left,gap),rect,CornerRadius(h/2))
         }
     }
 }

@@ -330,12 +330,13 @@ class LiveHub(
                 e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES).orEmpty().asSequence()
                     .map { it.take(100).toString() } +
                 sequenceOf(title, field(Notification.EXTRA_SUB_TEXT), field(Notification.EXTRA_SUMMARY_TEXT))
-            val seconds = textFields.firstNotNullOfOrNull(LiveClock::parseSeconds)
+            val liveCustom = customView?.clock?.takeIf { !paused && it.countdown == countdown }
+            val seconds = if (liveCustom != null) null else textFields.firstNotNullOfOrNull(LiveClock::parseSeconds)
+            val explicit = chrono && (!countdown || down || n.`when` > sbn.postTime)
             LiveClock.fromNotification(countdown,paused,wall,now,sbn.postTime,n.`when`,
-                chrono && (!countdown || down),seconds,prior?.clock) {
-                customView?.let { reading ->
-                    reading.clock?.takeIf { !paused && it.countdown==countdown }
-                        ?: LiveClock.reading(countdown,paused,wall,now,null,reading.seconds,sbn.postTime)
+                explicit,seconds,prior?.clock) {
+                liveCustom ?: customView?.let { reading ->
+                    LiveClock.reading(countdown,paused,wall,now,null,reading.seconds,wall)
                 }
             }
         }
@@ -353,8 +354,13 @@ class LiveHub(
         val n = sbn.notification
         var textSeconds: Int? = null
         var clock: ClockReading? = null
-        for (remote in listOfNotNull(n.contentView,n.bigContentView,n.headsUpContentView)) {
-            if (remote.`package` !in samsungClocks) continue
+        val sources = listOfNotNull(
+            n.contentView, n.bigContentView, n.headsUpContentView,
+            n.publicVersion?.contentView, n.publicVersion?.bigContentView
+        )
+        for (remote in sources) {
+            val remotePkg = remote.`package`
+            if (remotePkg !in samsungClocks && remotePkg != ActivityPolicy.SYSTEM_UI) continue
             val view = runCatching { remote.apply(source, FrameLayout(source)) }.getOrNull() ?: continue
             val children = ArrayDeque<View>().apply { add(view) }
             for (index in 0 until 64) {

@@ -10,6 +10,9 @@ object EventMotion {
     fun orbit(ms: Float) = phase(ms,245,365)*(1f-phase(ms,585,740))
     fun ring(ms: Float) = phase(ms,505,695)
     fun tick(ms: Float) = phase(ms,690,935)
+    fun fingerprint(ms: Float) = phase(ms,60,360)*(1f-phase(ms,470,630))
+    fun fingerprintRing(ms: Float) = phase(ms,490,690)
+    fun fingerprintTick(ms: Float) = phase(ms,670,910)
     fun slash(ms: Float) = phase(ms,285,540)
     fun torch(ms: Float, on: Boolean, initial: Float=if (on) 0f else 1f): Float {
         val start=initial.coerceIn(0f,1f)

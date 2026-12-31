@@ -59,7 +59,7 @@ internal fun PreviewModeSelector(selectedMode: Preview, select: (Preview) -> Uni
                             fadeIn(tween(105)) togetherWith fadeOut(tween(95))
                         },label="미리보기 제목") { mode ->
                             Text(mode.label,Modifier.clip(RoundedCornerShape(10.dp)).background(Blue)
-                                .padding(horizontal=12.dp,vertical=4.dp),color=Color.White,
+                                .padding(horizontal=12.dp,vertical=4.dp),color=MaterialTheme.colorScheme.onPrimary,
                                 fontSize=12.sp,fontWeight=FontWeight.SemiBold)
                         }
                     }

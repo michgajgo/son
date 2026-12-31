@@ -115,6 +115,11 @@ class GalaxyMotionTest {
         assertEquals(1f,EventMotion.tick(940f),0f)
         assertTrue(Mini.UNLOCK_CHECK.durationMs>=1100L)
         assertFalse(Mini.UNLOCK_CHECK.lockSafe)
+        assertTrue(EventMotion.fingerprint(260f)>0.5f)
+        assertEquals(0f,EventMotion.fingerprint(640f),0f)
+        assertEquals(0f,EventMotion.fingerprintTick(660f),0f)
+        assertEquals(1f,EventMotion.fingerprintRing(700f),0f)
+        assertEquals(1f,EventMotion.fingerprintTick(920f),0f)
     }
 
     @Test fun flashAndSoundLabelsChangeAfterTheIconStartsMoving() {

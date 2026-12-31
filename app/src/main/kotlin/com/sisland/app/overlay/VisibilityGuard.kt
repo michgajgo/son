@@ -28,13 +28,13 @@ class VisibilityGuard(private val service: IslandAccessibilityService) {
     }
     fun event(type: Int, pkg: String?, windowId: Int) {
         if (type!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || pkg.isNullOrBlank()) return
-        // Even a sheet from the same package invalidates a pending retry.
-        revision++
         if (pkg=="com.android.systemui" || pkg=="android") return
         if (pkg.contains("inputmethod") || pkg.contains("keyboard") || pkg=="com.samsung.android.honeyboard") return
-        // An overlay, toast or input window must not replace the foreground app.
+        // An overlay, toast or input window must not replace the foreground app or cancel a tap retry.
         val windowType = runCatching { service.windows.firstOrNull { it.id == windowId }?.type }.getOrNull()
         if (windowType != null && windowType != AccessibilityWindowInfo.TYPE_APPLICATION) return
+        // Even a sheet from the same package invalidates a pending retry.
+        revision++
         if (foreground != pkg) {
             foreground = pkg
             game = runCatching { service.packageManager.getApplicationInfo(pkg,0).category == ApplicationInfo.CATEGORY_GAME }.getOrDefault(false)

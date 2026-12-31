@@ -28,6 +28,9 @@ class IslandInteractionTest {
         assertTrue(fullscreen.copy(reason=null).visible)
         assertEquals(Reason.PROTECTED,options.copy(blocked=setOf(instagram),allowed=setOf(instagram)).visibility(instagram,false,false,false))
         assertEquals(Reason.PROTECTED,options.visibility("com.samsung.android.samsungpass",false,false,false))
+        assertEquals(Reason.PROTECTED,options.visibility("com.android.permissioncontroller",false,false,false))
+        assertNull(options.visibility("com.android.settings",false,false,false))
+        assertFalse(options.blocked("com.android.settings"))
     }
 
     @Test fun newIdleHidesOnlyUntilActivityAndAuthenticationHidesWithoutStopping() {

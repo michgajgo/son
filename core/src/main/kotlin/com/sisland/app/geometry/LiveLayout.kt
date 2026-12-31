@@ -21,6 +21,20 @@ data class LiveLayout(val target: Pill, val screen: Screen, val gapStart: Int, v
         val radius = (from.radius + (target.radius - from.radius) * fraction)
             .coerceIn(0f,min(w,h)/2f)
         val manual = if (from.manualY || target.manualY) y.coerceAtLeast(0) else -1
+        if (target.box == lens && target.radius > 0f && w <= lens.width + ceil(radius).toInt() * 2) {
+            val hw = w.coerceIn(lens.width, screen.width)
+            val hh = h.coerceIn(lens.height, screen.height - y)
+            val cx = a.centerX + (b.centerX - a.centerX) * fraction
+            val left = (cx - hw / 2f).roundToInt().coerceIn(0, (screen.width - hw).coerceAtLeast(0))
+                .coerceAtMost(lens.left).let { if (it + hw < lens.right) lens.right - hw else it }
+                .coerceIn(0, (screen.width - hw).coerceAtLeast(0))
+            val top = if (manual >= 0) y.coerceAtMost(screen.height - hh)
+                else y.coerceIn(max(0, lens.bottom - hh), min(lens.top, screen.height - hh))
+            val capRadius = min(hw, hh) / 2f
+            val blend = (1f - ((hw - lens.width).toFloat() / max(1, ceil(radius).toInt() * 2))).coerceIn(0f, 1f)
+            val smoothRadius = (radius + (capRadius - radius) * blend).coerceIn(0f, capRadius)
+            return Pill(Box(left, top, left + hw, top + hh), smoothRadius, manual >= 0)
+        }
         return PillBoundsCalculator.fit(screen,lens,min(minTop,a.top),w,h,a.centerX+(b.centerX-a.centerX)*fraction,y,radius,manual)
     }
 

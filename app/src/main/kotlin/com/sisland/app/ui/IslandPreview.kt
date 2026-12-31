@@ -97,8 +97,8 @@ internal fun PreviewCard(s: IslandState) {
         StatusInk.WHITE -> true
         StatusInk.BLACK -> false
     }
-    val text = if (dark) Color.White else Color(0xFF191F28)
-    val bg = if (dark) Color(0xFF0B0D12) else Color(0xFFE5E8EB)
+    val text = if (dark) Color.White else Color(0xFF111113)
+    val bg = if (dark) Color(0xFF0B0B0D) else Color(0xFFE9E9EC)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(bg)
         .padding(vertical=14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Stage(scene,measurement,actions,Modifier.then(if (item==null) Modifier.clickable(
@@ -108,7 +108,7 @@ internal fun PreviewCard(s: IslandState) {
             Sample.entries.forEach { option ->
                 val on = mode==option
                 val highlight=if (on) Color.White else Color.White.copy(alpha=if (dark) .16f else .8f)
-                val shade=if (on) Color(0xFFDDE9FA) else text.copy(alpha=if (dark) .06f else .05f)
+                val shade=if (on) Color(0xFFE4E4E7) else text.copy(alpha=if (dark) .06f else .05f)
                 Box(Modifier.clip(CircleShape).background(Brush.verticalGradient(listOf(highlight,shade)))
                     .selectable(on,role=Role.Tab) { select(option) }.heightIn(min=48.dp).padding(horizontal=12.dp),
                     contentAlignment=Alignment.Center) {
@@ -135,7 +135,7 @@ internal fun PreviewCard(s: IslandState) {
 internal fun CalibrationStage(scene: Scene, measurement: Measurement, height: Dp) {
     val shape = scene.morph.target.main.box
     Column(Modifier.fillMaxWidth().clip(Panel).background(Brush.verticalGradient(
-        listOf(Color(0xFF161B26),Color(0xFF0E1118)))).padding(vertical=8.dp),
+        listOf(Color(0xFF1C1C1F),Color(0xFF0E0E10)))).padding(vertical=8.dp),
         horizontalAlignment=Alignment.CenterHorizontally) {
         Stage(scene,measurement,Interactions({ _,_,_ -> false },{},{}),Modifier.height(height),guides=true)
         Text("${shape.width} × ${shape.height}px  ·  상단 ${shape.top}px",color=Color.White.copy(.75f),
@@ -159,13 +159,13 @@ private fun Stage(scene: Scene, measurement: Measurement, actions: Interactions,
                 if (guides) Canvas(Modifier.fillMaxSize()) {
                     val step=20.dp.toPx()
                     val grid=Color.White.copy(.055f)
-                    val blue=Color(0x614B96FF)
+                    val guide=Color.White.copy(.34f)
                     var x=0f
                     while (x<size.width) { drawLine(grid,Offset(x,0f),Offset(x,size.height),1.dp.toPx()); x+=step }
                     var y=0f
                     while (y<size.height) { drawLine(grid,Offset(0f,y),Offset(size.width,y),1.dp.toPx()); y+=step }
-                    drawLine(blue,Offset(hole.centerX,0f),Offset(hole.centerX,size.height),1.dp.toPx())
-                    drawLine(blue,Offset(0f,hole.centerY),Offset(size.width,hole.centerY),1.dp.toPx())
+                    drawLine(guide,Offset(hole.centerX,0f),Offset(hole.centerX,size.height),1.dp.toPx())
+                    drawLine(guide,Offset(0f,hole.centerY),Offset(size.width,hole.centerY),1.dp.toPx())
                 }
                 if (!guides && Build.VERSION.SDK_INT>=31) {
                     StatusBarOverlay(context,screen,measurement.statusHeight,measurement.statusInset,hole,
@@ -177,12 +177,12 @@ private fun Stage(scene: Scene, measurement: Measurement, actions: Interactions,
                 Canvas(Modifier.fillMaxSize()) {
                     if (guides) {
                         outline.outline(frame,window)
-                        drawPath(outline.asComposePath(),Color(0xFF4B96FF),style=Stroke(1.5.dp.toPx()))
+                        drawPath(outline.asComposePath(),Color.White.copy(.82f),style=Stroke(1.5.dp.toPx()))
                     }
                     val center=Offset(hole.centerX,hole.centerY)
                     val radius=minOf(hole.width,hole.height)/2f
                     drawCircle(Color.Black,radius,center)
-                    drawCircle(Brush.radialGradient(listOf(Color(0xFF34517E),Color(0xFF101A2C),Color(0xFF030508)),
+                    drawCircle(Brush.radialGradient(listOf(Color(0xFF3F3F46),Color(0xFF18181B),Color(0xFF030305)),
                         center-Offset(radius*.19f,radius*.22f),radius*.78f),radius*.7f,center)
                 }
             }

@@ -116,12 +116,20 @@ private fun StatusOptions(o: Options, controller: IslandController, tile: ()->Un
                 controller.options(o.copy(ink=StatusInk.entries[it]))
             }
         }
-        Detail("QuickStar에서 기본 아이콘과 시계를 숨길 수 있어요.")
+        Detail("QuickStar에서 삼성 기본 시계·아이콘을 숨기면 겹치지 않아요. 배경색으로 가리지 않아요.")
         Action("삼성 기본 아이콘 숨기기 · QuickStar") {
             context.openFirst(
                 context.packageManager.getLaunchIntentForPackage("com.samsung.android.qstuner"),
                 context.packageManager.getLaunchIntentForPackage("com.samsung.android.goodlock"),
                 Intent(Intent.ACTION_VIEW,"samsungapps://ProductDetail/com.samsung.android.goodlock".toUri()))
+        }
+        Detail("왼쪽 시간 옆 Now Bar·실시간 알림 표시는 One UI 설정에서 끌 수 있어요.")
+        Action("왼쪽 시계 옆 Now Bar 끄기 · One UI") {
+            context.openFirst(
+                Intent("com.samsung.settings.NOW_BAR").setPackage("com.android.settings"),
+                Intent("com.samsung.settings.LOCKSCREEN_AND_AOD_SETTINGS").setPackage("com.android.settings"),
+                Intent().setClassName("com.android.settings","com.android.settings.Settings\$LockScreenSettingsActivity"),
+                Intent(Settings.ACTION_SETTINGS))
         }
         OptionSwitch("잠금화면에 표시",o.showLocked,"잠금 중에는 제목·표지·버튼을 숨겨요.") { controller.options(o.copy(showLocked=it)) }
         if (o.showLocked) {
@@ -273,7 +281,7 @@ fun AppRules(o: Options,set: (Options)->Unit,back: ()->Unit) {
     var search by remember { mutableStateOf("") }
     var limit by remember(search) { mutableIntStateOf(25) }
     Header("앱별 숨김") { TextButton(onClick=back) { Text("완료") } }
-    Detail("금융·인증 앱과 인스타그램에서는 기본으로 숨겨요.")
+    Detail("금융·결제·인증 앱에서는 기본으로 숨겨요.")
     OutlinedTextField(search,{search=it},label={Text("앱 이름 검색")},singleLine=true,modifier=Modifier.fillMaxWidth())
     val rows=apps?.filter { it.second.contains(search,true) || it.first.contains(search,true) }
     if (rows==null) CircularProgressIndicator() else {

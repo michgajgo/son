@@ -125,40 +125,72 @@ internal fun OnboardingScreen(s: IslandState, unrestricted: Boolean, launchSetti
     }
 }
 
+private enum class MotionSample { SUCCESS, FAILURE, FACE, FINGERPRINT }
+
 @Composable
 private fun BiometricMotionDemo() {
-    var success by remember { mutableStateOf<Boolean?>(null) }
+    var mode by remember { mutableStateOf<MotionSample?>(null) }
     var replay by remember { mutableIntStateOf(0) }
     val motion = remember { Animatable(0f) }
+    val playhead = remember { Animatable(0f) }
     LaunchedEffect(replay) {
-        val result = success ?: return@LaunchedEffect
-        motion.snapTo(0f)
-        motion.animateTo(0f,keyframes {
-            durationMillis = 430
-            if (result) 1f at 145 else {
-                1f at 70
-                -1f at 145
-                .5f at 215
-                -.3f at 280
+        val current = mode ?: return@LaunchedEffect
+        when (current) {
+            MotionSample.SUCCESS, MotionSample.FAILURE -> {
+                motion.snapTo(0f)
+                motion.animateTo(0f,keyframes {
+                    durationMillis = 430
+                    if (current == MotionSample.SUCCESS) 1f at 145 else {
+                        1f at 70
+                        -1f at 145
+                        .5f at 215
+                        -.3f at 280
+                    }
+                })
             }
-        })
+            MotionSample.FACE, MotionSample.FINGERPRINT -> {
+                playhead.snapTo(0f)
+                playhead.animateTo(960f,androidx.compose.animation.core.tween(960,easing=androidx.compose.animation.core.LinearEasing))
+            }
+        }
     }
     Sheet {
-        Title("성공·실패 모션 미리보기")
-        Detail("실제 인증 없이 화면 효과만 재생해요.")
-        val color = when (success) { true -> Positive; false -> MaterialTheme.colorScheme.error; null -> Blue }
-        Box(Modifier.size(54.dp).graphicsLayer {
-            scaleX=if (success==true) 1f+.16f*motion.value else 1f
-            scaleY=scaleX
-            translationX=if (success==false) 5.dp.toPx()*motion.value else 0f
-        }.background(color.copy(alpha=.14f),Inner),contentAlignment=Alignment.Center) {
-            Text(when (success) { true -> "✓"; false -> "×"; null -> "·" },fontSize=28.sp,color=color,fontWeight=FontWeight.Bold)
+        Title("잠금 해제·인증 모션 테스트")
+        Detail("실제 인증 없이 화면 효과만 재생해요. 인증 정보와 결과는 저장하지 않아요.")
+        val darkStage = mode == MotionSample.FACE || mode == MotionSample.FINGERPRINT
+        val color = when (mode) {
+            MotionSample.SUCCESS -> Positive
+            MotionSample.FAILURE -> MaterialTheme.colorScheme.error
+            else -> Blue
         }
-        Detail(when (success) { true -> "미리보기 · 인증 성공"; false -> "미리보기 · 인증 실패"; null -> "아래에서 모션을 선택해 보세요." },
-            Modifier.semantics { liveRegion=LiveRegionMode.Polite })
+        Box(Modifier.size(if (darkStage) 88.dp else 54.dp).graphicsLayer {
+            scaleX=if (mode==MotionSample.SUCCESS) 1f+.16f*motion.value else 1f
+            scaleY=scaleX
+            translationX=if (mode==MotionSample.FAILURE) 5.dp.toPx()*motion.value else 0f
+        }.background(if (darkStage) androidx.compose.ui.graphics.Color.Black else color.copy(alpha=.14f),
+            RoundedCornerShape(if (darkStage) 26.dp else 14.dp)),contentAlignment=Alignment.Center) {
+            when (mode) {
+                MotionSample.FACE -> com.sisland.app.overlay.UnlockCheckCanvas(playhead.value,Modifier.size(56.dp))
+                MotionSample.FINGERPRINT -> com.sisland.app.overlay.FingerprintUnlockCanvas(playhead.value,Modifier.size(56.dp))
+                MotionSample.SUCCESS -> Text("✓",fontSize=28.sp,color=color,fontWeight=FontWeight.Bold)
+                MotionSample.FAILURE -> Text("×",fontSize=28.sp,color=color,fontWeight=FontWeight.Bold)
+                null -> Text("·",fontSize=28.sp,color=color,fontWeight=FontWeight.Bold)
+            }
+        }
+        Detail(when (mode) {
+            MotionSample.FACE -> "미리보기 · 얼굴 잠금 해제 모션"
+            MotionSample.FINGERPRINT -> "미리보기 · 지문 잠금 해제 모션"
+            MotionSample.SUCCESS -> "미리보기 · 인증 성공"
+            MotionSample.FAILURE -> "미리보기 · 인증 실패"
+            null -> "아래에서 테스트할 모션을 선택해 보세요."
+        },Modifier.semantics { liveRegion=LiveRegionMode.Polite })
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Action("얼굴 모션",Modifier.weight(1f)) { mode=MotionSample.FACE; replay++ }
+            Action("지문 모션",Modifier.weight(1f)) { mode=MotionSample.FINGERPRINT; replay++ }
+        }
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick={ success=true; replay++ }) { Text("성공 모션") }
-            TextButton(onClick={ success=false; replay++ }) { Text("실패 모션") }
+            TextButton(onClick={ mode=MotionSample.SUCCESS; replay++ }) { Text("성공 모션") }
+            TextButton(onClick={ mode=MotionSample.FAILURE; replay++ }) { Text("실패 모션") }
         }
     }
 }

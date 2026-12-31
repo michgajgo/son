@@ -33,7 +33,7 @@ data class Options(val preset: Preset = Preset.NORMAL, val side: Side = Side.RIG
     fun blocked(pkg: String) = pkg in blocked || (pkg !in allowed && Privacy.sensitive(pkg))
 }
 object Privacy {
-    private val markers = listOf("bank","kakaopay","samsungpay","samsungwallet","toss","viva.republica","payco","wooribank","shinhan","kbstar","kftc","nhsmart","finance","authenticator","password","bitwarden","keepass","onepassword","lastpass","dashlane","samsungpass","securefolder","com.android.settings","permissioncontroller","wallet","com.ahnlab","otp","security")
+    private val markers = listOf("bank","kakaopay","samsungpay","samsungwallet","toss","viva.republica","payco","wooribank","shinhan","kbstar","kftc","nhsmart","finance","authenticator","password","bitwarden","keepass","onepassword","lastpass","dashlane","samsungpass","securefolder","permissioncontroller","wallet","com.ahnlab","otp","security")
     fun sensitive(pkg: String): Boolean = markers.any { pkg.contains(it,true) }
     private val secret = Regex("\\p{N}|인증|암호|비밀번호|일회용|보안문자|otp|code|password|verification|passkey",RegexOption.IGNORE_CASE)
     fun publicNotice(hidden: Boolean, public: Boolean, text: () -> Pair<String,String>): Pair<String,String> {

@@ -58,6 +58,8 @@ class LiveActivityTest {
         assertEquals(30L,paused.seconds(900000)); assertEquals(0L,paused.nextDelay(2000))
         val playing = LiveClock.reading(true,false,10000,2000,null,30,5000)!!
         assertEquals(25L,playing.seconds(2000))
+        val liveViewText = LiveClock.reading(true,false,10000,2000,null,30,10000)!!
+        assertEquals(30L,liveViewText.seconds(2000))
     }
     @Test fun timerWithoutRepeatedTextKeepsItsTimeAcrossPauseAndResume() {
         val running = ClockReading(30000L, countdown = true)

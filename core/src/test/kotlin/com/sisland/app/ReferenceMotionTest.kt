@@ -54,6 +54,15 @@ class ReferenceMotionTest {
         assertEquals(inFlight,opened.at(inFlight,0f))
         assertEquals(inFlight.main.box,inFlight.main.box.union(m.hole!!))
         assertEquals(opened.target,opened.at(inFlight,1f))
+        val active=shape(1)
+        val shrink=active.lensOnly()
+        for (f in listOf(.75f,.85f,.92f,.97f,.99f,1f)) {
+            val step=shrink.at(active.target,f)
+            val b=step.main.box
+            assertEquals(b,b.union(m.hole!!))
+            assertTrue("expected rounded shrink at $f, got radius ${step.main.radius} for $b",
+                step.main.radius >= minOf(b.width,b.height)/2f - 2f)
+        }
     }
 
     @Test fun capsuleUsesDensityAndWingsReserveRoomForTheLens() {

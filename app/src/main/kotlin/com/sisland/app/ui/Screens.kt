@@ -174,7 +174,7 @@ private fun Shortcut(icon: Glyph, title: String, hint: String, click: () -> Unit
 @Composable
 private fun RowScope.QuickTile(icon: Glyph, title: String, hint: String, active: Boolean = false,
                                badge: @Composable () -> Unit = { IconLine(Glyph.NEXT,Muted,16.dp) },click: () -> Unit) {
-    val color = if (active) Color.White else Ink
+    val color = if (active) MaterialTheme.colorScheme.onPrimary else Ink
     Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp))
         .background(if (active) Blue else MaterialTheme.colorScheme.surface).clickable(role=Role.Button,onClick=click)
         .padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -182,7 +182,7 @@ private fun RowScope.QuickTile(icon: Glyph, title: String, hint: String, active:
             verticalAlignment=Alignment.CenterVertically) { IconLine(icon,color); badge() }
         Column {
             Text(title,color=color,fontSize=15.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold)
-            Text(hint,color=if (active) Color.White.copy(.86f) else Muted,fontSize=12.sp,lineHeight=17.sp)
+            Text(hint,color=if (active) color.copy(.82f) else Muted,fontSize=12.sp,lineHeight=17.sp)
         }
     }
 }
@@ -213,7 +213,7 @@ private fun RowScope.TorchTile(s: IslandState, controller: IslandController, set
         else -> "탭해서 켜기"
     }
     QuickTile(Glyph.SUN,"손전등",hint,active=on,badge={
-        if (on) Tag("켜짐",Blue,Color.White) else Tag("꺼짐",Muted,Fill)
+        if (on) Tag("켜짐",Blue,MaterialTheme.colorScheme.onPrimary) else Tag("꺼짐",Muted,Fill)
     }) {
         when {
             !s.permissions.granted -> setup()

@@ -330,54 +330,101 @@ internal fun MiniEvent(pulse: Pulse, layout: LiveLayout) {
 private fun UnlockCheck() {
     val time=remember { Animatable(0f) }
     LaunchedEffect(Unit) { time.animateTo(960f,tween(960,easing=LinearEasing)) }
+    Box(Modifier.fillMaxSize().padding(top=26.dp),contentAlignment=Alignment.Center) {
+        UnlockCheckCanvas(time.value,Modifier.size(62.dp))
+    }
+}
+
+@Composable
+internal fun UnlockCheckCanvas(ms: Float, modifier: Modifier = Modifier) {
     val check=remember { PathMeasure().apply {
         setPath(Path().apply { moveTo(17f,32f); lineTo(27f,42f); lineTo(47f,21f) },false)
     } }
     val visible=remember { Path() }
-    Box(Modifier.fillMaxSize().padding(top=26.dp),contentAlignment=Alignment.Center) {
-        Canvas(Modifier.size(62.dp)) {
-            val ms=time.value
-            val face=EventMotion.face(ms)
-            val orbit=EventMotion.orbit(ms)
-            val ring=EventMotion.ring(ms)
-            val tick=EventMotion.tick(ms)
-            val green=Color(0xFF6AF29D)
-            val c=Offset(32f,32f)
-            val line=Stroke(3.2f,cap=StrokeCap.Round,join=StrokeJoin.Round)
-            scale(size.minDimension/64f,pivot=Offset.Zero) {
-                if (face>0f) {
-                    val ink=Color(0xFFC0C9D2).copy(alpha=.82f*face)
-                    for (i in 0..3) rotate(90f*i,c) {
-                        drawPath(Path().apply {
-                            moveTo(8f,21f); lineTo(8f,15f); quadraticTo(8f,8f,15f,8f); lineTo(21f,8f)
-                        },ink,style=line)
-                    }
-                    for (x in listOf(21f,43f)) drawLine(ink,Offset(x,23f),Offset(x,28f),3f,StrokeCap.Round)
-                    drawPath(Path().apply { moveTo(32f,24f); lineTo(32f,33f); quadraticTo(32f,36f,29f,36f) },ink,style=line)
-                    drawArc(ink,35f,110f,false,Offset(21f,29f),Size(22f,17f),style=line)
+    Canvas(modifier) {
+        val face=EventMotion.face(ms)
+        val orbit=EventMotion.orbit(ms)
+        val ring=EventMotion.ring(ms)
+        val tick=EventMotion.tick(ms)
+        val green=Color(0xFF6AF29D)
+        val c=Offset(32f,32f)
+        val line=Stroke(3.2f,cap=StrokeCap.Round,join=StrokeJoin.Round)
+        scale(size.minDimension/64f,pivot=Offset.Zero) {
+            if (face>0f) {
+                val ink=Color(0xFFE4E4E7).copy(alpha=.90f*face)
+                for (i in 0..3) rotate(90f*i,c) {
+                    drawPath(Path().apply {
+                        moveTo(8f,21f); lineTo(8f,15f); quadraticTo(8f,8f,15f,8f); lineTo(21f,8f)
+                    },ink,style=line)
                 }
-                if (orbit>0f) {
-                    val turn=(ms-245f)/455f
-                    repeat(6) { i ->
-                        val angle=turn*218f+i*31f
-                        val thin=(.21f+.59f*abs(cos(turn*5.5f+i*.64f)))
-                        val axial=thin+(1-thin)*ring
-                        rotate(angle,c) {
-                            val r=28.4f
-                            val tl=Offset(32f-r,32f-axial*r)
-                            val extent=Size(2*r,2*r*axial)
-                            drawOval(green.copy(.12f*orbit),tl,extent,style=Stroke(4.6f))
-                            drawOval(lerp(Color(0xFF1FD881),Color(0xFFABFFCF),i/5f).copy(orbit*.85f),
-                                tl,extent,style=Stroke(1.35f))
-                        }
+                for (x in listOf(21f,43f)) drawLine(ink,Offset(x,23f),Offset(x,28f),3f,StrokeCap.Round)
+                drawPath(Path().apply { moveTo(32f,24f); lineTo(32f,33f); quadraticTo(32f,36f,29f,36f) },ink,style=line)
+                drawArc(ink,35f,110f,false,Offset(21f,29f),Size(22f,17f),style=line)
+            }
+            if (orbit>0f) {
+                val turn=(ms-245f)/455f
+                repeat(6) { i ->
+                    val angle=turn*218f+i*31f
+                    val thin=(.21f+.59f*abs(cos(turn*5.5f+i*.64f)))
+                    val axial=thin+(1-thin)*ring
+                    rotate(angle,c) {
+                        val r=28.4f
+                        val tl=Offset(32f-r,32f-axial*r)
+                        val extent=Size(2*r,2*r*axial)
+                        drawOval(green.copy(.12f*orbit),tl,extent,style=Stroke(4.6f))
+                        drawOval(lerp(Color(0xFF1FD881),Color(0xFFABFFCF),i/5f).copy(orbit*.85f),
+                            tl,extent,style=Stroke(1.35f))
                     }
                 }
-                if (ring>0f) drawCircle(green.copy(ring),28.4f,c,style=line)
-                if (tick>0f) {
-                    visible.reset()
-                    check.getSegment(0f,check.length*tick,visible)
-                    drawPath(visible,green,style=Stroke(4f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+            }
+            if (ring>0f) drawCircle(green.copy(ring),28.4f,c,style=line)
+            if (tick>0f) {
+                visible.reset()
+                check.getSegment(0f,check.length*tick,visible)
+                drawPath(visible,green,style=Stroke(4f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FingerprintUnlockCanvas(ms: Float, modifier: Modifier = Modifier) {
+    val check=remember { PathMeasure().apply {
+        setPath(Path().apply { moveTo(17f,32f); lineTo(27f,42f); lineTo(47f,21f) },false)
+    } }
+    val visible=remember { Path() }
+    Canvas(modifier) {
+        val ridges=EventMotion.fingerprint(ms)
+        val ring=EventMotion.fingerprintRing(ms)
+        val tick=EventMotion.fingerprintTick(ms)
+        val sweep=EventMotion.phase(ms,60,480)
+        val green=Color(0xFF6AF29D)
+        val c=Offset(32f,32f)
+        val stroke=Stroke(2.6f,cap=StrokeCap.Round,join=StrokeJoin.Round)
+        scale(size.minDimension/64f,pivot=Offset.Zero) {
+            if (ridges>0f) {
+                val baseInk=Color(0xFFA1A1AA).copy(alpha=.45f*ridges)
+                val activeInk=Color.White.copy(alpha=.92f*ridges)
+                val radii=listOf(8f,13.5f,19f,24.5f)
+                radii.forEachIndexed { idx,r ->
+                    val start=198f+idx*4f
+                    val span=(144f-idx*8f)
+                    drawArc(baseInk,start,span,false,Offset(c.x-r,c.y-r+2f),Size(2*r,2*r),style=stroke)
+                    val progress=((sweep*1.35f)-idx*.14f).coerceIn(0f,1f)
+                    if (progress>0f) {
+                        drawArc(activeInk,start,span*progress,false,Offset(c.x-r,c.y-r+2f),Size(2*r,2*r),style=stroke)
+                    }
+                    if (idx<2) {
+                        drawArc(activeInk.copy(alpha=activeInk.alpha*.8f),25f,130f*progress,false,
+                            Offset(c.x-r,c.y-r+4f),Size(2*r,2*r),style=stroke)
+                    }
                 }
+            }
+            if (ring>0f) drawCircle(green.copy(ring),28.4f,c,style=Stroke(3.2f))
+            if (tick>0f) {
+                visible.reset()
+                check.getSegment(0f,check.length*tick,visible)
+                drawPath(visible,green,style=Stroke(4f,cap=StrokeCap.Round,join=StrokeJoin.Round))
             }
         }
     }
