@@ -97,7 +97,7 @@ object PillBoundsCalculator {
     const val HEIGHT_DP = 37
     fun compactRadius(height: Int, percent: Int): Float = height * .5f * percent.coerceIn(0,100) / 100f
 
-    // The reference activity begins about 10pt from the top (36px on a 1440px display).
+    // The reference activity begins about 10pt from the top (37px on a 1440px display).
     // Bias automatic placement only a little; fit() still keeps the entire cutout inside.
     fun preferredTop(s: Screen, lens: Box, height: Int, offset: Int): Int {
         val centered = (lens.centerY-height/2f).roundToInt()

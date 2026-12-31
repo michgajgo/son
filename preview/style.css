@@ -19,6 +19,7 @@ main{flex:1;min-height:0;overflow:auto;scroll-padding-block:10px 108px;scrollbar
 main:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .stage-top{min-height:65px}
 .island,.island.live{background:transparent;box-shadow:none;width:clamp(100px,45%,170px);height:44px;padding:0 10px;justify-content:space-between;top:46%;transition:none;isolation:isolate}
+.island,#timer-bubble{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .island::before{content:"";position:absolute;z-index:-1;inset:4px 0;border-radius:32px;background:#000;opacity:0;transform:scale(.13,.52);transition:transform 245ms cubic-bezier(.18,.77,.28,1.03),opacity 110ms ease-out}
 .island.live::before{opacity:1;transform:none}
 .island.paired{width:clamp(82px,34%,130px);padding:0 8px}
@@ -26,7 +27,7 @@ main:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .island.timed #glyph,.island.timed #wave,#timer-bubble,.expanded #expanded-time{color:#ffb243}
 .island.timed #wave,#bubble-time,.expanded #expanded-time{font-variant-numeric:tabular-nums;letter-spacing:0}
 .island.live .hole{background:#000}
-#timer-bubble{display:grid;justify-items:center;align-content:center;line-height:1.15;gap:1px;position:absolute;top:46%;left:calc(50% + clamp(46px,18.5%,71px));width:44px;height:44px;transform:translateY(-50%);background:#000;border:0;border-radius:50%;font-size:12px;font-weight:800;touch-action:manipulation}
+#timer-bubble{display:grid;justify-items:center;align-content:center;line-height:1.15;gap:1px;position:absolute;top:46%;left:calc(50% + clamp(46px,18.5%,71px));width:44px;height:44px;transform:translateY(-50%);background:#000;border:0;border-radius:50%;font-size:12px;font-weight:800}
 #bubble-time{font-size:10px}
 .expanded{display:grid;gap:10px;background:#000;transform-origin:top center}
 .expanded-top,.expanded-timer{display:flex;align-items:center;justify-content:space-between;gap:10px}

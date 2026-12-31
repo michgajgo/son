@@ -91,7 +91,7 @@ internal fun NoticeCard(notice: Notice, header: Int, open: () -> Unit, close: ()
 private fun artist(item: LiveItem): String {
     val context = LocalContext.current
     val track = item.track ?: return ""
-    if (item.key == previewMusic.key) return "S Island"
+    if (item.key == previewMusic.key) return context.getString(com.sisland.app.R.string.app_name)
     val name by produceState("", track) {
         value = withContext(Dispatchers.IO) {
             runCatching {

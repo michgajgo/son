@@ -43,6 +43,8 @@ class DeviceTorch(private val context: Context, private val life: OverlaySession
 
     override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
         if (life.closed || cameraId!=selected) return
+        // A queued enable callback must not reopen brightness control while our off is pending.
+        if (turningOff && enabled) return
         val changed=received && state.on!=enabled
         turningOff=false
         received=true
@@ -53,7 +55,7 @@ class DeviceTorch(private val context: Context, private val life: OverlaySession
     }
 
     override fun onTorchStrengthLevelChanged(cameraId: String, newStrengthLevel: Int) {
-        if (life.closed || cameraId!=selected || !state.on) return
+        if (life.closed || cameraId!=selected || !state.on || turningOff) return
         state=state.copy(strength=state.level(newStrengthLevel))
         publish(state,false)
     }
@@ -69,11 +71,11 @@ class DeviceTorch(private val context: Context, private val life: OverlaySession
         val id=selected ?: return false
         val cameras=manager ?: return false
         if (!state.available || life.closed || context.checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) return false
-        if (strength!=null && (!state.on || turningOff || state.maximum<=1 || Build.VERSION.SDK_INT<33)) return false
         return runCatching {
-            if (enabled && strength!=null && state.maximum>1 && Build.VERSION.SDK_INT>=33)
+            if (strength!=null) {
+                if (!enabled || !state.on || turningOff || state.maximum<=1 || Build.VERSION.SDK_INT<33) return false
                 cameras.turnOnTorchWithStrengthLevel(id,state.level(strength))
-            else {
+            } else {
                 cameras.setTorchMode(id,enabled)
                 turningOff=!enabled
             }
